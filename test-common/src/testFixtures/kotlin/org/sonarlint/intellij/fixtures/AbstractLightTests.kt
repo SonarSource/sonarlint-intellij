@@ -20,6 +20,10 @@
 package org.sonarlint.intellij.fixtures
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.command.CommandProcessor
+import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.jupiter.api.AfterEach
@@ -28,7 +32,7 @@ import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.extension.ExtendWith
 import java.lang.reflect.Method
 
-@ExtendWith(RunInEdtInterceptor::class)
+@ExtendWith(RunInEdtInterceptor::class, LightTestGuardsExtension::class)
 abstract class AbstractLightTests : BasePlatformTestCase() {
     private var fixtureProjectLocator: Disposable? = null
 
@@ -40,7 +44,19 @@ abstract class AbstractLightTests : BasePlatformTestCase() {
         val parent = Disposer.newDisposable("Fixture project locator")
         fixtureProjectLocator = parent
         FixtureProjectLocator.install(parent)
+        initializeProjectLifetimeServices()
     }
+
+    protected open fun initializeProjectLifetimeServices() {
+        // The first undo-transparent command creates Local History listeners owned by the reused project.
+        // Initialize them before taking the disposable baseline, even if the first such command is in teardown.
+        UndoManager.getInstance(project)
+        CommandProcessor.getInstance().runUndoTransparentAction {}
+        // Its project-lifetime cleanup is installed lazily on first editor use.
+        DocumentMarkupModel.forDocument(EditorFactory.getInstance().createDocument(""), project, false)
+    }
+
+    internal fun disposerRoots(): Array<Disposable> = arrayOf(testRootDisposable, project)
 
     @AfterEach
     fun afterEachLightTest() {
