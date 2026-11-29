@@ -19,19 +19,20 @@
  */
 package org.sonarlint.intellij.fixtures
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectLocator
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.serviceContainer.ComponentManagerImpl
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
-import org.mockito.MockedStatic
-import org.mockito.Mockito
 
 internal class FixtureProjectLocator(private val delegate: ProjectLocator) : ProjectLocator() {
     override fun guessProjectForFile(file: VirtualFile): Project? = delegate.guessProjectForFile(file)
 
     override fun getProjectsForFile(file: VirtualFile): Collection<Project?> {
+        if (!isFixtureOwnershipLookup()) return delegate.getProjectsForFile(file)
         val application = ApplicationManager.getApplication()
         // An EDT write lock cannot be held while the worker acquires the index's read lock.
         if (application.isWriteAccessAllowed) return delegate.getProjectsForFile(file)
@@ -45,26 +46,25 @@ internal class FixtureProjectLocator(private val delegate: ProjectLocator) : Pro
     }
 
     companion object {
-        fun install(): MockedStatic<ProjectLocator> {
+        fun install(parent: Disposable) {
+            val application = ApplicationManager.getApplication() as ComponentManagerImpl
             val original = ProjectLocator.getInstance()
-            val fixtureLocator = FixtureProjectLocator(original)
-            return Mockito.mockStatic(ProjectLocator::class.java, Mockito.withSettings().stubOnly().defaultAnswer { invocation ->
-                if (invocation.method.name != "getInstance") {
-                    invocation.callRealMethod()
-                } else if (isFixtureOwnershipLookup()) {
-                    fixtureLocator
-                } else {
-                    original
-                }
-            })
+            application.replaceServiceInstance(ProjectLocator::class.java, FixtureProjectLocator(original), parent)
+            // getInstance() keeps the first service it loaded. Drop that cache or the replacement is never called.
+            clearCachedInstance()
+        }
+
+        fun clearCachedInstance() {
+            val cached = ProjectLocator::class.java.getDeclaredField("instance")
+            cached.isAccessible = true
+            cached.set(null, null)
         }
 
         private fun isFixtureOwnershipLookup(): Boolean {
-            val caller = Thread.currentThread().stackTrace
-                .dropWhile { it.className != ProjectLocator::class.java.name || it.methodName != "getInstance" }
-                .getOrNull(1) ?: return false
-            return caller.className == "com.intellij.psi.impl.PsiDocumentManagerImpl" &&
-                caller.methodName == "assertFileIsFromCorrectProject"
+            return Thread.currentThread().stackTrace.any {
+                it.className == "com.intellij.psi.impl.PsiDocumentManagerImpl" &&
+                    it.methodName == "assertFileIsFromCorrectProject"
+            }
         }
     }
 }

@@ -19,33 +19,37 @@
  */
 package org.sonarlint.intellij.fixtures
 
-import com.intellij.openapi.project.ProjectLocator
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.extension.ExtendWith
-import org.mockito.MockedStatic
 import java.lang.reflect.Method
 
 @ExtendWith(RunInEdtInterceptor::class)
 abstract class AbstractLightTests : BasePlatformTestCase() {
-    private var fixtureProjectLocator: MockedStatic<ProjectLocator>? = null
+    private var fixtureProjectLocator: Disposable? = null
 
     @BeforeEach
     fun beforeEachLightTest(testInfo: TestInfo) {
         // explicitly call TestCase.setName as IntelliJ relies on it for the setup
         name = testInfo.testMethod.map(Method::getName).orElseGet { "test" }
         super.setUp()
-        fixtureProjectLocator = FixtureProjectLocator.install()
+        val parent = Disposer.newDisposable("Fixture project locator")
+        fixtureProjectLocator = parent
+        FixtureProjectLocator.install(parent)
     }
 
     @AfterEach
     fun afterEachLightTest() {
+        val parent = fixtureProjectLocator
+        fixtureProjectLocator = null
         try {
-            fixtureProjectLocator?.close()
+            if (parent != null) Disposer.dispose(parent)
         } finally {
-            fixtureProjectLocator = null
+            if (parent != null) FixtureProjectLocator.clearCachedInstance()
             super.tearDown()
         }
     }
