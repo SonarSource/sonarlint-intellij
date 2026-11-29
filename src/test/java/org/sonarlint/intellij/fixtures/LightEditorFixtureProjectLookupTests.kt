@@ -115,13 +115,14 @@ private class EdtSlowOperationProbe : AutoCloseable {
         if (!contains("com.intellij.workspaceModel.core.fileIndex.impl.WorkspaceFileIndexDataImpl", "ensureIsUpToDate")) {
             return false
         }
+        // The ownership lookup this test guards also runs from the editor daemon listener. Never treat that stack as unrelated.
+        if (contains("com.intellij.psi.impl.PsiDocumentManagerImpl", "assertFileIsFromCorrectProject")) {
+            return false
+        }
         val opensEditor = contains("com.intellij.openapi.fileEditor.impl.TestEditorManagerImpl", "doOpenTextEditor")
         val daemonListener = contains("com.intellij.codeInsight.daemon.impl.DaemonListeners\$4", "editorCreated")
-        val fixture = "com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl"
-        val validatesFixtureFile = contains(fixture, "addFileToProject") &&
-            contains("com.intellij.psi.impl.PsiManagerImpl", "findFile")
         val cacheCleanup = contains("com.intellij.testFramework.common.TestApplicationKt", "cleanupApplicationCaches") &&
             contains("com.intellij.util.indexing.events.ChangedFilesCollector", "processFilesInReadAction")
-        return (opensEditor && daemonListener) || validatesFixtureFile || cacheCleanup
+        return (opensEditor && daemonListener) || cacheCleanup
     }
 }

@@ -63,10 +63,8 @@ internal class FixtureProjectLocator(private val delegate: ProjectLocator) : Pro
             val caller = Thread.currentThread().stackTrace
                 .dropWhile { it.className != ProjectLocator::class.java.name || it.methodName != "getInstance" }
                 .getOrNull(1) ?: return false
-            return (caller.className == "com.intellij.psi.impl.PsiDocumentManagerImpl" &&
-                caller.methodName == "assertFileIsFromCorrectProject") ||
-                (caller.className == "com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl" &&
-                    caller.methodName.startsWith("lambda\$addFileToProject\$"))
+            return caller.className == "com.intellij.psi.impl.PsiDocumentManagerImpl" &&
+                caller.methodName == "assertFileIsFromCorrectProject"
         }
     }
 }
