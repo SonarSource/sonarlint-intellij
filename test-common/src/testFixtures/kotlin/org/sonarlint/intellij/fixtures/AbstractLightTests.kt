@@ -19,25 +19,34 @@
  */
 package org.sonarlint.intellij.fixtures
 
+import com.intellij.openapi.project.ProjectLocator
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.MockedStatic
 import java.lang.reflect.Method
 
 @ExtendWith(RunInEdtInterceptor::class)
 abstract class AbstractLightTests : BasePlatformTestCase() {
+    private var fixtureProjectLocator: MockedStatic<ProjectLocator>? = null
 
     @BeforeEach
     fun beforeEachLightTest(testInfo: TestInfo) {
         // explicitly call TestCase.setName as IntelliJ relies on it for the setup
         name = testInfo.testMethod.map(Method::getName).orElseGet { "test" }
         super.setUp()
+        fixtureProjectLocator = FixtureProjectLocator.install()
     }
 
     @AfterEach
     fun afterEachLightTest() {
-        super.tearDown()
+        try {
+            fixtureProjectLocator?.close()
+        } finally {
+            fixtureProjectLocator = null
+            super.tearDown()
+        }
     }
 }
