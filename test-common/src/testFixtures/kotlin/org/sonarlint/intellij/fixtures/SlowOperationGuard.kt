@@ -118,9 +118,14 @@ class SlowOperationGuard : AutoCloseable {
         }
         val opensEditor = contains("com.intellij.openapi.fileEditor.impl.TestEditorManagerImpl", "doOpenTextEditor")
         val daemonListener = contains("com.intellij.codeInsight.daemon.impl.DaemonListeners\$4", "editorCreated")
+        // Reader mode checks ignored roots while the test editor is created. That is fixture editor setup, not project ownership.
+        val readerMode = contains("com.intellij.codeInsight.editorActions.ReaderModeEditorFactoryListener", "editorCreated")
         val cacheCleanup = contains("com.intellij.testFramework.common.TestApplicationKt", "cleanupApplicationCaches") &&
             contains("com.intellij.util.indexing.events.ChangedFilesCollector", "processFilesInReadAction")
-        return (opensEditor && daemonListener) || cacheCleanup
+        // addFileToProject checks ignored roots through FileManagerImpl. That is fixture file creation, not project ownership.
+        val createsFixtureFile = contains("com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl", "addFileToProject") &&
+            contains("com.intellij.psi.impl.file.impl.FileManagerImpl", "findFile")
+        return (opensEditor && (daemonListener || readerMode)) || cacheCleanup || createsFixtureFile
     }
 
     companion object {

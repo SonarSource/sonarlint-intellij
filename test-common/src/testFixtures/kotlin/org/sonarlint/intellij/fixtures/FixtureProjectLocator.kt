@@ -33,7 +33,7 @@ internal class FixtureProjectLocator(private val delegate: ProjectLocator) : Pro
 
     override fun getProjectsForFile(file: VirtualFile): Collection<Project?> {
         val application = ApplicationManager.getApplication()
-        // An EDT write lock cannot be held while the worker acquires the index's read lock.
+        // Already off the EDT, or a write lock is held: run the real lookup here.
         if (!application.isDispatchThread || application.isWriteAccessAllowed || !isFixtureOwnershipLookup()) {
             return delegate.getProjectsForFile(file)
         }

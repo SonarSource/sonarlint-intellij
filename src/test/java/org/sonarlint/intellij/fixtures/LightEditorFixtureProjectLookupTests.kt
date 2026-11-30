@@ -19,6 +19,12 @@
  */
 package org.sonarlint.intellij.fixtures
 
+import com.intellij.codeInsight.AutoPopupController
+import com.intellij.codeInsight.lookup.LookupManager
+import com.intellij.codeInsight.template.TemplateManager
+import com.intellij.ide.GeneratedSourceFileChangeTracker
+import com.intellij.ide.bookmark.BookmarksManager
+import com.intellij.ide.favoritesTreeView.FavoritesManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.roots.ProjectFileIndex
 import org.assertj.core.api.Assertions.assertThat
@@ -26,6 +32,19 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 class LightEditorFixtureProjectLookupTests : AbstractLightTests() {
+    override fun initializeProjectLifetimeServices() {
+        super.initializeProjectLifetimeServices()
+        // Opening an editor attaches these to the reused project. Capture them before the leak baseline.
+        AutoPopupController.getInstance(project)
+        LookupManager.getInstance(project)
+        TemplateManager.getInstance(project)
+        BookmarksManager.getInstance(project)
+        FavoritesManager.getInstance(project)
+        GeneratedSourceFileChangeTracker.getInstance(project)
+        // Kotlin cannot reference this internal platform service. Java tests warm it the same way.
+        project.getService(Class.forName("com.intellij.openapi.vcs.annotate.AnnotationsPreloader"))
+    }
+
     @Test
     fun `opening an editor does not resolve project ownership on the EDT`() {
         val file = myFixture.addFileToProject("lookup.txt", "hello").virtualFile

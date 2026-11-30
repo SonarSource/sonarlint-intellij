@@ -63,10 +63,13 @@ abstract class AbstractLightTests : BasePlatformTestCase() {
         val parent = fixtureProjectLocator
         fixtureProjectLocator = null
         try {
-            if (parent != null) Disposer.dispose(parent)
-        } finally {
-            if (parent != null) FixtureProjectLocator.clearCachedInstance()
+            // closeOpenFiles resolves project ownership. Keep the off-EDT locator until that commit finishes.
             super.tearDown()
+        } finally {
+            if (parent != null) {
+                Disposer.dispose(parent)
+                FixtureProjectLocator.clearCachedInstance()
+            }
         }
     }
 }
