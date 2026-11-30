@@ -3,7 +3,7 @@ sonarlint-core = "12.4.0.88193"
 # Latest released SonarQube CLI, run by the AI Integrations light tests
 sonarqube-cli = "1.11.0.16877"
 
-sonar-java = "8.46.0.59609"
+sonar-java = "9.0.0.60184"
 sonar-java-symbolic = "8.16.4.1912"
 sonar-javascript = "14.6.0.46571"
 sonar-php = "4.2.0.27261"
