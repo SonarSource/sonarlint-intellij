@@ -61,8 +61,9 @@ public class ConnectionWizardModel {
   public ConnectionWizardModel(ServerConnection prefilledConnection) {
     if (SonarLintUtils.isSonarCloudAlias(prefilledConnection.getHostUrl())) {
       serverType = ServerType.SONARCLOUD;
-      if (prefilledConnection.getRegion() != null) {
-        region = SonarCloudRegion.valueOf(prefilledConnection.getRegion());
+      var prefilledRegion = prefilledConnection.getRegion();
+      if (prefilledRegion != null) {
+        region = SonarCloudRegion.valueOf(prefilledRegion);
       }
     } else {
       serverType = ServerType.SONARQUBE;
