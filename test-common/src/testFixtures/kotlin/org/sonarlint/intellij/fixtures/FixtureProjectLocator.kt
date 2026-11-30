@@ -32,14 +32,16 @@ internal class FixtureProjectLocator(private val delegate: ProjectLocator) : Pro
     override fun guessProjectForFile(file: VirtualFile): Project? = delegate.guessProjectForFile(file)
 
     override fun getProjectsForFile(file: VirtualFile): Collection<Project?> {
-        if (!isFixtureOwnershipLookup()) return delegate.getProjectsForFile(file)
         val application = ApplicationManager.getApplication()
         // An EDT write lock cannot be held while the worker acquires the index's read lock.
-        if (application.isWriteAccessAllowed) return delegate.getProjectsForFile(file)
-        val lookup = application.executeOnPooledThread(Callable { delegate.getProjectsForFile(file) })
+        if (!application.isDispatchThread || application.isWriteAccessAllowed || !isFixtureOwnershipLookup()) {
+            return delegate.getProjectsForFile(file)
+        }
+        // The application executor turns ProcessCanceledException into a null result.
+        val lookup = application.executeOnPooledThread(Callable { runCatching { delegate.getProjectsForFile(file) } })
         return try {
             // Preserve the SDK assertion's synchronous result without dispatching unrelated editor callbacks.
-            lookup.get(10, TimeUnit.SECONDS)
+            lookup.get(10, TimeUnit.SECONDS).getOrThrow()
         } finally {
             if (!lookup.isDone) lookup.cancel(true)
         }
