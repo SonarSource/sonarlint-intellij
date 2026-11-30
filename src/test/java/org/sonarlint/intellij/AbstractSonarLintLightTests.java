@@ -104,13 +104,19 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
     LookupManager.getInstance(getProject());
     TemplateManager.getInstance(getProject());
     BookmarksManager.getInstance(getProject());
-    FavoritesManager.getInstance(getProject());
+    warmFavoritesManager();
     GeneratedSourceFileChangeTracker.getInstance(getProject());
     getProject().getService(AnnotationsPreloader.class);
     // The Action Center keeps one notification model for the lifetime of the reused project.
     var notification = new Notification("System Messages", "", NotificationType.INFORMATION);
     NotificationsToolWindowFactory.Companion.addNotification(getProject(), notification);
     notification.expire();
+  }
+
+  // Opening an editor still creates this for-removal service. Warm it before the leak baseline.
+  @SuppressWarnings("java:S5738")
+  private void warmFavoritesManager() {
+    FavoritesManager.getInstance(getProject());
   }
 
   @Override
