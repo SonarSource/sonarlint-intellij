@@ -25,8 +25,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectLocator
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.serviceContainer.ComponentManagerImpl
+import com.intellij.testFramework.PlatformTestUtil
 import java.util.concurrent.Callable
-import java.util.concurrent.TimeUnit
 
 internal class FixtureProjectLocator(private val delegate: ProjectLocator) : ProjectLocator() {
     override fun guessProjectForFile(file: VirtualFile): Project? = delegate.guessProjectForFile(file)
@@ -37,14 +37,9 @@ internal class FixtureProjectLocator(private val delegate: ProjectLocator) : Pro
         if (!application.isDispatchThread || application.isWriteAccessAllowed || !isFixtureOwnershipLookup()) {
             return delegate.getProjectsForFile(file)
         }
-        // The application executor turns ProcessCanceledException into a null result.
-        val lookup = application.executeOnPooledThread(Callable { runCatching { delegate.getProjectsForFile(file) } })
-        return try {
-            // Preserve the SDK assertion's synchronous result without dispatching unrelated editor callbacks.
-            lookup.get(10, TimeUnit.SECONDS).getOrThrow()
-        } finally {
-            if (!lookup.isDone) lookup.cancel(true)
-        }
+        val lookup = application.executeOnPooledThread(Callable { delegate.getProjectsForFile(file) })
+        // Pump the EDT until the index update finishes. Cancelling the worker disposes the shared test container.
+        return PlatformTestUtil.waitForFuture(lookup)
     }
 
     companion object {
