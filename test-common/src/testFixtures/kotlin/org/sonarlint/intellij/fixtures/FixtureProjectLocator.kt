@@ -37,9 +37,10 @@ internal class FixtureProjectLocator(private val delegate: ProjectLocator) : Pro
         if (!application.isDispatchThread || application.isWriteAccessAllowed || !isFixtureOwnershipLookup()) {
             return delegate.getProjectsForFile(file)
         }
-        val lookup = application.executeOnPooledThread(Callable { delegate.getProjectsForFile(file) })
-        // Pump the EDT until the index update finishes. Cancelling the worker disposes the shared test container.
-        return PlatformTestUtil.waitForFuture(lookup)
+        // The pooled executor turns a thrown exception into a null result, including ProcessCanceledException.
+        val lookup = application.executeOnPooledThread(Callable { runCatching { delegate.getProjectsForFile(file) } })
+        // Pump the EDT until the index update finishes. Do not cancel the worker; that disposes the shared test container.
+        return PlatformTestUtil.waitForFuture(lookup).getOrThrow()
     }
 
     companion object {
