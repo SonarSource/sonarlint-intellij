@@ -19,6 +19,8 @@
  */
 package org.sonarlint.intellij.fixtures
 
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -28,16 +30,27 @@ import java.lang.reflect.Method
 
 @ExtendWith(RunInEdtInterceptor::class)
 abstract class AbstractLightTests : BasePlatformTestCase() {
+    private var fixtureProjectLocator: Disposable? = null
 
     @BeforeEach
     fun beforeEachLightTest(testInfo: TestInfo) {
         // explicitly call TestCase.setName as IntelliJ relies on it for the setup
         name = testInfo.testMethod.map(Method::getName).orElseGet { "test" }
         super.setUp()
+        val parent = Disposer.newDisposable("Fixture project locator")
+        fixtureProjectLocator = parent
+        FixtureProjectLocator.install(parent)
     }
 
     @AfterEach
     fun afterEachLightTest() {
-        super.tearDown()
+        val parent = fixtureProjectLocator
+        fixtureProjectLocator = null
+        try {
+            if (parent != null) Disposer.dispose(parent)
+        } finally {
+            if (parent != null) FixtureProjectLocator.clearCachedInstance()
+            super.tearDown()
+        }
     }
 }
