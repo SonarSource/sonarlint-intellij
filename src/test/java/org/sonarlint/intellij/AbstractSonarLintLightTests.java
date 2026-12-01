@@ -33,6 +33,7 @@ import com.intellij.openapi.ui.TestDialogManager;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiManager;
 import com.intellij.serviceContainer.ComponentManagerImpl;
@@ -44,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import org.apache.commons.io.file.PathUtils;
@@ -245,6 +247,10 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
     } catch (IOException e) {
       throw new RuntimeException(e);
     }
+  }
+
+  protected static <T> T runFixtureIo(Callable<T> task) {
+    return PlatformTestUtil.waitForFuture(ApplicationManager.getApplication().executeOnPooledThread(task));
   }
 
   protected void connectProjectTo(ServerConnection connection, String projectKey) {

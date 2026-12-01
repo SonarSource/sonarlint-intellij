@@ -20,10 +20,13 @@
 package org.sonarlint.intellij.ai
 
 import com.fasterxml.jackson.databind.json.JsonMapper
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Disposer
+import com.intellij.testFramework.PlatformTestUtil
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.io.TempDir
@@ -86,7 +89,7 @@ class JetBrainsMcpConfigurationLightTests : AbstractSonarLintLightTests() {
             observedStates[invocation.getArgument(0)] = invocation.getArgument(2)
             null
         }
-        coordinator = McpConfigurationCoordinator(backend, registry, credentials, ui, Runnable::run)
+        coordinator = McpConfigurationCoordinator(backend, registry, credentials, ui, backgroundExecutor)
         snapshot = backend.getAiIntegrationState(project, agents).join()
         assertThat(snapshot.agents.filter { it.agent in agents }).hasSize(2).allMatch { it.standaloneMcpSupported }
     }
@@ -181,6 +184,15 @@ class JetBrainsMcpConfigurationLightTests : AbstractSonarLintLightTests() {
         assertThat(mapper.readTree(Files.readString(path))).isEqualTo(mapper.readTree(content.replace("64120", "64121")))
         assertObservedState(agent, McpConfigurationState.STANDALONE)
         verify(telemetry, never()).aiIntegrationAction(any(), any(), anyOrNull())
+    }
+
+    private val backgroundExecutor = Executor { command ->
+        val application = ApplicationManager.getApplication()
+        if (application.isDispatchThread) {
+            PlatformTestUtil.waitForFuture(application.executeOnPooledThread(command))
+        } else {
+            command.run()
+        }
     }
 
     private fun assertObservedState(agent: AiAgent, state: McpConfigurationState) {
