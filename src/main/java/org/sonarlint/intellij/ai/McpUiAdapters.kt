@@ -24,7 +24,6 @@ import com.fasterxml.jackson.core.json.JsonReadFeature
 import com.fasterxml.jackson.databind.json.JsonMapper
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
@@ -33,6 +32,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.LocalFileSystem
 import java.nio.file.Path
+import org.sonarlint.intellij.common.ui.ReadActionUtils.Companion.computeReadActionSafely
 import org.sonarlint.intellij.config.global.SonarLintGlobalConfigurable
 import org.sonarlint.intellij.notifications.SonarLintProjectNotifications.Companion.projectLessNotification
 import org.sonarlint.intellij.util.computeInEDT
@@ -80,9 +80,9 @@ class IntellijMcpUiAdapter : McpUiAdapter {
         application.assertIsNonDispatchThread()
         if (project.isDisposed) return false
         val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)
-        val content = file?.let {
-            ReadAction.compute<String?, RuntimeException> {
-                if (it.isValid) FileDocumentManager.getInstance().getDocument(it)?.text else null
+        val content = file?.let { configurationFile ->
+            computeReadActionSafely(configurationFile, project) {
+                FileDocumentManager.getInstance().getDocument(configurationFile)?.text
             }
         }
         val offset = content?.let(::sonarQubeOffset) ?: 0
