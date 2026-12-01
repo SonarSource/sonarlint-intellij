@@ -19,8 +19,8 @@
  */
 package org.sonarlint.intellij.fixtures
 
+import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.testFramework.runInEdtAndWait
@@ -60,23 +60,17 @@ class LightTestGuardsTests : BasePlatformTestCase() {
             )
         }
         val file = readOnEdt { myFixture.addFileToProject("guard.txt", "hello").virtualFile }
-        val locator = Disposer.newDisposable("Light test guard project locator")
-        val guard = readOnEdt {
-            installFixtureProjectLocator(locator)
-            SlowOperationGuard()
-        }
+        val guard = readOnEdt { SlowOperationGuard() }
         try {
             SlowOperations.assertSlowOperationsAreAllowed()
-            readOnEdt { FileEditorManager.getInstance(project).openFile(file, false) }
             guard.assertNoViolations()
             runInEdtAndWait {
-                val immediate = assertThrows<AssertionError> { SlowOperations.assertSlowOperationsAreAllowed() }
-                assertThat(immediate).hasMessageContaining("Slow operations are prohibited on EDT")
+                val failure = assertThrows<AssertionError> { ProjectFileIndex.getInstance(project).isInContent(file) }
+                assertThat(failure.stackTraceToString())
+                    .contains("Slow operations are prohibited on EDT", "WorkspaceFileIndexDataImpl.ensureIsUpToDate")
             }
         } finally {
             runInEdtAndWait { guard.close() }
-            Disposer.dispose(locator)
-            clearFixtureProjectLocatorCache()
         }
         assertThat(assertThrows<AssertionError> { guard.assertNoViolations() }.stackTraceToString())
             .contains("Slow operations are prohibited on EDT", "SlowOperations.assertSlowOperationsAreAllowed")

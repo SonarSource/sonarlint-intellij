@@ -20,26 +20,28 @@
 package org.sonarlint.intellij.fs
 
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.module.Module
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCopyEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
 import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.testFramework.replaceService
-import org.assertj.core.api.Assertions.assertThat
+import java.util.concurrent.ExecutorService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.atMostOnce
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.verifyNoMoreInteractions
 import org.sonarlint.intellij.AbstractSonarLintLightTests
 import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.core.ProjectBindingManager
@@ -52,6 +54,9 @@ private const val FILE_NAME = "main.py"
 @RunTestOffEdt
 class VirtualFileSystemListenerTests : AbstractSonarLintLightTests() {
 
+    private val executor = mock<ExecutorService>()
+    private val listener = VirtualFileSystemListener()
+
     @BeforeEach
     fun prepare() {
         replaceProjectService(ProjectBindingManager::class.java, projectBindingManager)
@@ -59,7 +64,7 @@ class VirtualFileSystemListenerTests : AbstractSonarLintLightTests() {
         backendService = mock(BackendService::class.java)
         ApplicationManager.getApplication().replaceService(BackendService::class.java, backendService, testRootDisposable)
         file = myFixture.copyFileToProject(FILE_NAME, FILE_NAME)
-        virtualFileSystemListener = VirtualFileSystemListener()
+        replaceApplicationService(VirtualFileSystemEventsHandler::class.java, DefaultVirtualFileSystemEventsHandler(executor))
     }
 
     @AfterEach
@@ -71,69 +76,37 @@ class VirtualFileSystemListenerTests : AbstractSonarLintLightTests() {
     fun should_notify_of_a_file_deleted_event() {
         val vFileEvent = VFileDeleteEvent(null, file, false)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.before(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::before)
 
-        val paramsCaptor = argumentCaptor<Map<Module, List<VirtualFileEvent>>>()
-        val secondParamsCaptor = argumentCaptor<Boolean>()
-        verify(backendService, timeout(3000)).updateFileSystem(paramsCaptor.capture(), secondParamsCaptor.capture())
-
-        assertThat(paramsCaptor.allValues).hasSize(1)
-        assertThat(paramsCaptor.firstValue.values).hasSize(1)
-        paramsCaptor.firstValue.values.forEach {
-            assertThat(it[0].type).isEqualTo(ModuleFileEvent.Type.DELETED)
-            assertThat(it[0].virtualFile).isEqualTo(file)
-        }
-        assertThat(secondParamsCaptor.firstValue).isFalse()
+        verifyFileEvent(ModuleFileEvent.Type.DELETED, file)
     }
 
     @Test
-    fun should_not_notify_of_a_non_py_file() {
-        val nonPyFile = myFixture.copyFileToProject("file.txt", "file.txt")
-        val vFileEvent = VFileDeleteEvent(null, nonPyFile, false)
+    fun should_not_notify_of_an_idea_project_file() {
+        val projectFile = myFixture.copyFileToProject("file.txt", ".idea/file.txt")
+        val vFileEvent = VFileDeleteEvent(null, projectFile, false)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.before(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::before)
+
+        verifyNoInteractions(backendService)
     }
 
     @Test
     fun should_notify_of_a_file_modified_event() {
         val vFileEvent = VFileContentChangeEvent(null, file, 0L, 0L, false)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.after(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::after)
 
-        val paramsCaptor = argumentCaptor<Map<Module, List<VirtualFileEvent>>>()
-        val secondParamsCaptor = argumentCaptor<Boolean>()
-        verify(backendService, timeout(3000)).updateFileSystem(paramsCaptor.capture(), secondParamsCaptor.capture())
-
-        assertThat(paramsCaptor.allValues).hasSize(1)
-        assertThat(paramsCaptor.firstValue.values).hasSize(1)
-        paramsCaptor.firstValue.values.forEach {
-            assertThat(it[0].type).isEqualTo(ModuleFileEvent.Type.MODIFIED)
-            assertThat(it[0].virtualFile).isEqualTo(file)
-        }
-        assertThat(secondParamsCaptor.firstValue).isFalse()
+        verifyFileEvent(ModuleFileEvent.Type.MODIFIED, file)
     }
 
     @Test
     fun should_notify_of_a_file_created_event() {
         val vFileEvent = VFileCreateEvent(null, file.parent, FILE_NAME, false, null, null, false, null)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.after(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::after)
 
-        val paramsCaptor = argumentCaptor<Map<Module, List<VirtualFileEvent>>>()
-        val secondParamsCaptor = argumentCaptor<Boolean>()
-        verify(backendService, timeout(3000)).updateFileSystem(paramsCaptor.capture(), secondParamsCaptor.capture())
-
-        assertThat(paramsCaptor.allValues).hasSize(1)
-        assertThat(paramsCaptor.firstValue.values).hasSize(1)
-        paramsCaptor.firstValue.values.forEach {
-            assertThat(it[0].type).isEqualTo(ModuleFileEvent.Type.CREATED)
-            assertThat(it[0].virtualFile).isEqualTo(file)
-        }
-        assertThat(secondParamsCaptor.firstValue).isFalse()
+        verifyFileEvent(ModuleFileEvent.Type.CREATED, file)
     }
 
     @Test
@@ -141,69 +114,34 @@ class VirtualFileSystemListenerTests : AbstractSonarLintLightTests() {
         val copiedFile = myFixture.copyFileToProject(FILE_NAME, "$FILE_NAME.cp.py")
         val vFileEvent = VFileCopyEvent(null, file, file.parent, "$FILE_NAME.cp.py")
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.after(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::after)
 
-        val paramsCaptor = argumentCaptor<Map<Module, List<VirtualFileEvent>>>()
-        val secondParamsCaptor = argumentCaptor<Boolean>()
-        verify(backendService, timeout(3000)).updateFileSystem(paramsCaptor.capture(), secondParamsCaptor.capture())
-
-        assertThat(paramsCaptor.allValues).hasSize(1)
-        assertThat(paramsCaptor.firstValue.values).hasSize(1)
-        paramsCaptor.firstValue.values.forEach {
-            assertThat(it[0].type).isEqualTo(ModuleFileEvent.Type.CREATED)
-            assertThat(it[0].virtualFile).isEqualTo(copiedFile)
-            assertThat(it[0].virtualFile.name).isEqualTo("$FILE_NAME.cp.py")
-        }
-        assertThat(secondParamsCaptor.firstValue).isFalse()
+        verifyFileEvent(ModuleFileEvent.Type.CREATED, copiedFile)
     }
 
     @Test
     fun should_notify_of_a_file_deleted_event_before_a_file_is_moved() {
         val vFileEvent = VFileMoveEvent(null, file, file.parent)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.before(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::before)
 
-        val paramsCaptor = argumentCaptor<Map<Module, List<VirtualFileEvent>>>()
-        val secondParamsCaptor = argumentCaptor<Boolean>()
-        verify(backendService, timeout(3000)).updateFileSystem(paramsCaptor.capture(), secondParamsCaptor.capture())
-
-        assertThat(paramsCaptor.allValues).hasSize(1)
-        assertThat(paramsCaptor.firstValue.values).hasSize(1)
-        paramsCaptor.firstValue.values.forEach {
-            assertThat(it[0].type).isEqualTo(ModuleFileEvent.Type.DELETED)
-            assertThat(it[0].virtualFile).isEqualTo(file)
-        }
-        assertThat(secondParamsCaptor.firstValue).isFalse()
+        verifyFileEvent(ModuleFileEvent.Type.DELETED, file)
     }
 
     @Test
     fun should_notify_of_a_file_created_event_after_a_file_is_moved() {
         val vFileEvent = VFileMoveEvent(null, file, file.parent)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.after(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::after)
 
-        val paramsCaptor = argumentCaptor<Map<Module, List<VirtualFileEvent>>>()
-        val secondParamsCaptor = argumentCaptor<Boolean>()
-        verify(backendService, timeout(3000)).updateFileSystem(paramsCaptor.capture(), secondParamsCaptor.capture())
-
-        assertThat(paramsCaptor.allValues).hasSize(1)
-        assertThat(paramsCaptor.firstValue.values).hasSize(1)
-        paramsCaptor.firstValue.values.forEach {
-            assertThat(it[0].type).isEqualTo(ModuleFileEvent.Type.CREATED)
-            assertThat(it[0].virtualFile).isEqualTo(file)
-        }
-        assertThat(secondParamsCaptor.firstValue).isFalse()
+        verifyFileEvent(ModuleFileEvent.Type.CREATED, file)
     }
 
     @Test
     fun should_not_notify_of_a_file_property_changed_event() {
         val vFileEvent = VFilePropertyChangeEvent(null, file, VirtualFile.PROP_NAME, "oldName", "newName", false)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.after(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::after)
 
         verifyNoInteractions(backendService)
     }
@@ -213,8 +151,7 @@ class VirtualFileSystemListenerTests : AbstractSonarLintLightTests() {
         val directory = myFixture.tempDirFixture.findOrCreateDir("emptyDir")
         val vFileEvent = VFileDeleteEvent(null, directory, false)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.after(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::after)
 
         verifyNoInteractions(backendService)
     }
@@ -226,26 +163,30 @@ class VirtualFileSystemListenerTests : AbstractSonarLintLightTests() {
         val childFile = directory.findChild(subfileName)!!
         val vFileEvent = VFileDeleteEvent(null, directory, false)
 
-        clearInvocations(backendService)
-        virtualFileSystemListener.before(listOf(vFileEvent))
+        dispatch(vFileEvent, listener::before)
 
-        val paramsCaptor = argumentCaptor<Map<Module, List<VirtualFileEvent>>>()
-        val secondParamsCaptor = argumentCaptor<Boolean>()
-        verify(backendService, timeout(3000)).updateFileSystem(paramsCaptor.capture(), secondParamsCaptor.capture())
+        verifyFileEvent(ModuleFileEvent.Type.DELETED, childFile)
+    }
 
-        assertThat(paramsCaptor.allValues).hasSize(1)
-        assertThat(paramsCaptor.firstValue.values).hasSize(1)
-        paramsCaptor.firstValue.values.forEach {
-            assertThat(it[0].type).isEqualTo(ModuleFileEvent.Type.DELETED)
-            assertThat(it[0].virtualFile).isEqualTo(childFile)
-        }
-        assertThat(secondParamsCaptor.firstValue).isFalse()
+    private fun dispatch(event: VFileEvent, notify: (List<VFileEvent>) -> Unit) {
+        clearInvocations(backendService, executor)
+        WriteAction.runAndWait<RuntimeException> { notify(listOf(event)) }
+        verifyNoInteractions(backendService)
+
+        // Run the work submitted by this callback on the JUnit thread, after releasing the write lock.
+        val work = argumentCaptor<Runnable>()
+        verify(executor, atMostOnce()).submit(work.capture())
+        work.allValues.forEach(Runnable::run)
+    }
+
+    private fun verifyFileEvent(type: ModuleFileEvent.Type, file: VirtualFile) {
+        verify(backendService).updateFileSystem(mapOf(module to listOf(VirtualFileEvent(type, file))), false)
+        verifyNoMoreInteractions(backendService)
     }
 
     private var projectBindingManager: ProjectBindingManager = mock()
     private lateinit var backendService: BackendService
     private lateinit var actualBackendService: BackendService
     private lateinit var file: VirtualFile
-    private lateinit var virtualFileSystemListener: VirtualFileSystemListener
 
 }

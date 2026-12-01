@@ -28,13 +28,21 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.extension.RegisterExtension
 import java.lang.reflect.Method
 
-@ExtendWith(RunInEdtInterceptor::class, LightTestGuardsExtension::class)
+@ExtendWith(RunInEdtInterceptor::class)
 abstract class AbstractLightTests : BasePlatformTestCase() {
     private var fixtureProjectLocator: Disposable? = null
+
+    // Register first so other per-test extensions finish cleanup before we check for leaks.
+    @Order(0)
+    @RegisterExtension
+    @JvmField
+    internal val guards = LightTestGuardsExtension()
 
     @BeforeEach
     fun beforeEachLightTest(testInfo: TestInfo) {
@@ -45,6 +53,7 @@ abstract class AbstractLightTests : BasePlatformTestCase() {
         fixtureProjectLocator = parent
         FixtureProjectLocator.install(parent)
         initializeProjectLifetimeServices()
+        guards.start(testRootDisposable, project)
     }
 
     protected open fun initializeProjectLifetimeServices() {
@@ -55,8 +64,6 @@ abstract class AbstractLightTests : BasePlatformTestCase() {
         // Its project-lifetime cleanup is installed lazily on first editor use.
         DocumentMarkupModel.forDocument(EditorFactory.getInstance().createDocument(""), project, false)
     }
-
-    internal fun disposerRoots(): Array<Disposable> = arrayOf(testRootDisposable, project)
 
     @AfterEach
     fun afterEachLightTest() {

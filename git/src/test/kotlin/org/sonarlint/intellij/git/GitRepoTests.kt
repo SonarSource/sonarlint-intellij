@@ -20,7 +20,6 @@
 package org.sonarlint.intellij.git
 
 import com.intellij.ide.ui.TopHitCache
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.vcs.ProjectLevelVcsManager
 import com.intellij.openapi.vcs.changes.ChangeListChangeAssigner
 import com.intellij.openapi.vcs.changes.RemoteRevisionsCache
@@ -100,9 +99,7 @@ class GitRepoTests : AbstractLightTests() {
     @Test
     fun `should return null for empty repo`() {
         val gitRepository = initRepo()
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            gitRepository.update()
-        }.get()
+        gitRepository.update()
         val tested = GitRepo(gitRepository, project)
 
         val result = tested.electBestMatchingServerBranchForCurrentHead(MAIN_BRANCH, setOf())
@@ -113,9 +110,7 @@ class GitRepoTests : AbstractLightTests() {
     @Test
     fun `should return current branch if it's known`() {
         val gitRepository = initRepoWithCommit()
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            gitRepository.update()
-        }.get()
+        gitRepository.update()
         val tested = GitRepo(gitRepository, this.project)
 
         val result = tested.electBestMatchingServerBranchForCurrentHead(MAIN_BRANCH, setOf(MAIN_BRANCH))
@@ -127,9 +122,7 @@ class GitRepoTests : AbstractLightTests() {
     fun `should return current non-main branch if it's known`() {
         val gitRepository = initRepoWithCommit()
         newBranch(EXPECTED)
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            gitRepository.update()
-        }.get()
+        gitRepository.update()
         val tested = GitRepo(gitRepository, this.project)
 
         val result = tested.electBestMatchingServerBranchForCurrentHead(MAIN_BRANCH, setOf(MAIN_BRANCH, EXPECTED))
@@ -141,9 +134,7 @@ class GitRepoTests : AbstractLightTests() {
     fun `should return null when no remote branches match local ones`() {
         val gitRepository = initRepoWithCommit()
         newBranch("branch-1")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            gitRepository.update()
-        }.get()
+        gitRepository.update()
         val tested = GitRepo(gitRepository, this.project)
 
         val result = tested.electBestMatchingServerBranchForCurrentHead("otherMain", setOf("otherMain", "otherBranch-1"))
@@ -159,9 +150,7 @@ class GitRepoTests : AbstractLightTests() {
         newBranch(EXPECTED)
         commitNewFile("2.txt")
         newBranch("branch-3")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            gitRepository.update()
-        }.get()
+        gitRepository.update()
         val tested = GitRepo(gitRepository, this.project)
 
         val result = tested.electBestMatchingServerBranchForCurrentHead(
@@ -179,9 +168,7 @@ class GitRepoTests : AbstractLightTests() {
         newBranch("branch-2")
         newBranch("local")
         commitNewFile("1.txt")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            gitRepository.update()
-        }.get()
+        gitRepository.update()
         val tested = GitRepo(gitRepository, this.project)
 
         val result = tested.electBestMatchingServerBranchForCurrentHead(
@@ -200,9 +187,7 @@ class GitRepoTests : AbstractLightTests() {
         newBranch(EXPECTED)
         commitNewFile("2.txt")
         newBranch("branch-3")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repoSpy.update()
-        }.get()
+        repoSpy.update()
         val tested = GitRepo(repoSpy, this.project)
 
         tested.electBestMatchingServerBranchForCurrentHead(
@@ -229,18 +214,14 @@ class GitRepoTests : AbstractLightTests() {
         newBranch(EXPECTED)
         commitNewFile("2.txt")
         newBranch("branch-3")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repoSpy.update()
-        }.get()
+        repoSpy.update()
         val tested = GitRepo(repoSpy, this.project)
 
         tested.electBestMatchingServerBranchForCurrentHead(
             MAIN_BRANCH,
             setOf(MAIN_BRANCH, "branch-1", EXPECTED))
         newBranch("new-branch")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repoSpy.update()
-        }.get()
+        repoSpy.update()
         tested.electBestMatchingServerBranchForCurrentHead(
             MAIN_BRANCH,
             setOf(MAIN_BRANCH, "branch-1", EXPECTED))
@@ -259,9 +240,7 @@ class GitRepoTests : AbstractLightTests() {
         newBranch(EXPECTED)
         commitNewFile("2.txt")
         newBranch("branch-3")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repoSpy.update()
-        }.get()
+        repoSpy.update()
         val tested = GitRepo(repoSpy, this.project)
 
         tested.electBestMatchingServerBranchForCurrentHead(
@@ -285,9 +264,7 @@ class GitRepoTests : AbstractLightTests() {
         newBranch(EXPECTED)
         commitNewFile("2.txt")
         newBranch("branch-3")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repoSpy.update()
-        }.get()
+        repoSpy.update()
         val tested = GitRepo(repoSpy, this.project)
 
         tested.electBestMatchingServerBranchForCurrentHead(
@@ -307,9 +284,7 @@ class GitRepoTests : AbstractLightTests() {
     fun `should cache null result when no local branch matches any server branch`() {
         val gitRepository = initRepoWithCommit()
         newBranch("branch-1")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            gitRepository.update()
-        }.get()
+        gitRepository.update()
         val repoSpy = spy(gitRepository)
         val tested = GitRepo(repoSpy, this.project)
         val unknownServerBranches = setOf("otherMain", "otherBranch-1")
@@ -334,9 +309,7 @@ class GitRepoTests : AbstractLightTests() {
         newBranch(EXPECTED)
         commitNewFile("2.txt")
         newBranch("branch-3")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            realRepoSpy.update()
-        }.get()
+        realRepoSpy.update()
         val realRepoMatcher = GitRepo(realRepoSpy, this.project)
         val branchNames = setOf(MAIN_BRANCH, "branch-1", EXPECTED)
 
@@ -362,9 +335,7 @@ class GitRepoTests : AbstractLightTests() {
         newBranch(EXPECTED)
         commitNewFile("1.txt")
         newBranch("feature")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repository.update()
-        }.get()
+        repository.update()
         val tested = GitRepo(repository, project)
         val branches = setOf(MAIN_BRANCH, EXPECTED)
         val head = repository.currentRevision
@@ -373,9 +344,7 @@ class GitRepoTests : AbstractLightTests() {
 
         git(GitCommand.BRANCH, "-f", MAIN_BRANCH, "HEAD")
         git(GitCommand.BRANCH, "-f", EXPECTED, "HEAD~1")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repository.update()
-        }.get()
+        repository.update()
 
         assertThat(repository.currentRevision).isEqualTo(head)
         assertThat(repository.currentBranchName).isEqualTo("feature")
@@ -387,9 +356,7 @@ class GitRepoTests : AbstractLightTests() {
     fun `should recompute when a corresponding local branch appears or disappears`() {
         val repository = initRepoWithCommit()
         newBranch("feature")
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repository.update()
-        }.get()
+        repository.update()
         val tested = GitRepo(repository, project)
         val branches = setOf(EXPECTED)
         val head = repository.currentRevision
@@ -397,15 +364,11 @@ class GitRepoTests : AbstractLightTests() {
         assertThat(tested.electBestMatchingServerBranchForCurrentHead(MAIN_BRANCH, branches)).isNull()
 
         git(GitCommand.BRANCH, EXPECTED)
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repository.update()
-        }.get()
+        repository.update()
         assertThat(tested.electBestMatchingServerBranchForCurrentHead(MAIN_BRANCH, branches)).isEqualTo(EXPECTED)
 
         git(GitCommand.BRANCH, "-D", EXPECTED)
-        ApplicationManager.getApplication().executeOnPooledThread<Unit> {
-            repository.update()
-        }.get()
+        repository.update()
         assertThat(repository.currentRevision).isEqualTo(head)
         assertThat(repository.currentBranchName).isEqualTo("feature")
         assertThat(tested.electBestMatchingServerBranchForCurrentHead(MAIN_BRANCH, branches)).isNull()
@@ -425,9 +388,7 @@ class GitRepoTests : AbstractLightTests() {
     private fun newGitRepository(): GitRepository {
         readOnEdt { vcsManager.setDirectoryMapping(root.toString(), GitVcs.NAME) }
         val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root)
-        return ApplicationManager.getApplication().executeOnPooledThread<GitRepository> {
-            GitUtil.getRepositoryManager(this.project).getRepositoryForRoot(file)!!
-        }.get()
+        return GitUtil.getRepositoryManager(this.project).getRepositoryForRoot(file)!!
     }
 
     private fun git(command: GitCommand, vararg params: String): String {

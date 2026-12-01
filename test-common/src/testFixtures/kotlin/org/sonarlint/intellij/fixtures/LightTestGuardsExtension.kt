@@ -19,61 +19,34 @@
  */
 package org.sonarlint.intellij.fixtures
 
+import com.intellij.openapi.Disposable
 import com.intellij.testFramework.RunAll
 import com.intellij.testFramework.runInEdtAndWait
-import java.lang.reflect.Method
 import org.junit.jupiter.api.extension.AfterEachCallback
-import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
-import org.junit.jupiter.api.extension.InvocationInterceptor
-import org.junit.jupiter.api.extension.ReflectiveInvocationContext
 
-internal class LightTestGuardsExtension : BeforeEachCallback, InvocationInterceptor, AfterEachCallback {
-    override fun beforeEach(context: ExtensionContext) {
-        context.getStore(NAMESPACE).put(State::class.java, State())
-    }
+internal class LightTestGuardsExtension : AfterEachCallback {
+    private var checkAfterTeardown: (() -> Unit)? = null
 
-    override fun interceptBeforeEachMethod(
-        invocation: InvocationInterceptor.Invocation<Void?>,
-        invocationContext: ReflectiveInvocationContext<Method>,
-        context: ExtensionContext,
-    ) {
-        invocation.proceed()
-        val method = invocationContext.executable
-        if (method.declaringClass == AbstractLightTests::class.java && method.name == "beforeEachLightTest") {
-            // The app's registry and the fixture roots are available once the platform setup completes.
-            val fixture = context.requiredTestInstance as AbstractLightTests
-            val state = checkNotNull(context.getStore(NAMESPACE).get(State::class.java, State::class.java))
-            state.disposables = DisposableLeakTracker(*fixture.disposerRoots())
-            state.slowOperations = SlowOperationGuard()
-            // Project-lifetime workers start during fixture setup. Baseline after that, so only threads the test starts remain.
-            state.threads.captureBaseline()
+    fun start(testRoot: Disposable, project: Disposable) {
+        val disposables = DisposableLeakTracker(testRoot, project)
+        val threads = PluginThreadLeakTracker()
+        val slowOperations = SlowOperationGuard()
+        checkAfterTeardown = {
+            RunAll.runAll(
+                { runInEdtAndWait { slowOperations.use { pumpEdt() } } },
+                { slowOperations.assertNoViolations() },
+                { disposables.assertNoLeaks() },
+                { threads.assertNoLeaks() },
+            )
         }
     }
 
     override fun afterEach(context: ExtensionContext) {
-        val state = context.getStore(NAMESPACE).remove(State::class.java, State::class.java) ?: return
-        RunAll.runAll(
-            {
-                state.slowOperations?.let { guard ->
-                    runInEdtAndWait {
-                        guard.use { pumpEdt() }
-                    }
-                }
-            },
-            { state.slowOperations?.assertNoViolations() },
-            { state.disposables?.assertNoLeaks() },
-            { state.threads.assertNoLeaks() },
-        )
-    }
-
-    private class State {
-        val threads = PluginThreadLeakTracker()
-        var disposables: DisposableLeakTracker? = null
-        var slowOperations: SlowOperationGuard? = null
-    }
-
-    private companion object {
-        val NAMESPACE = ExtensionContext.Namespace.create(LightTestGuardsExtension::class.java)
+        try {
+            checkAfterTeardown?.invoke()
+        } finally {
+            checkAfterTeardown = null
+        }
     }
 }

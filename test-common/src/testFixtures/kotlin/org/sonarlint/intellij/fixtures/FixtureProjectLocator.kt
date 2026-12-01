@@ -66,11 +66,3 @@ internal class FixtureProjectLocator(private val delegate: ProjectLocator) : Pro
         }
     }
 }
-
-fun installFixtureProjectLocator(parent: Disposable) {
-    FixtureProjectLocator.install(parent)
-}
-
-fun clearFixtureProjectLocatorCache() {
-    FixtureProjectLocator.clearCachedInstance()
-}

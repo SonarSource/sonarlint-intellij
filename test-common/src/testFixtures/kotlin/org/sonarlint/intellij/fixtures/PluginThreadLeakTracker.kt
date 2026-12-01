@@ -23,16 +23,7 @@ import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 class PluginThreadLeakTracker {
-    private val baseline = HashSet<Long>()
-
-    init {
-        captureBaseline()
-    }
-
-    fun captureBaseline() {
-        baseline.clear()
-        pluginWorkers().mapTo(baseline, Thread::threadId)
-    }
+    private val baseline = pluginWorkers().mapTo(HashSet(), Thread::threadId)
 
     fun assertNoLeaks() {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)

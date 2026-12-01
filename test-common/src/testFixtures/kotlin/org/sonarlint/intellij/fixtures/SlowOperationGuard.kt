@@ -53,7 +53,7 @@ class SlowOperationGuard : AutoCloseable {
         Mockito.mockStatic(
             SlowOperations::class.java,
             Mockito.withSettings().stubOnly().defaultAnswer { invocation ->
-                if (invocation.method.name == "assertSlowOperationsAreAllowed" && isTrackedSlowOperation()) {
+                if (invocation.method.name == "assertSlowOperationsAreAllowed" && isAllowedFixtureOperation()) {
                     null
                 } else {
                     invocation.callRealMethod()
@@ -72,7 +72,6 @@ class SlowOperationGuard : AutoCloseable {
                 logger.level = Level.INFO
             }
             logger.addHandler(handler)
-            currentGuard.set(this)
         } catch (failure: Throwable) {
             runCatching { close() }.exceptionOrNull()?.let(failure::addSuppressed)
             throw failure
@@ -90,7 +89,6 @@ class SlowOperationGuard : AutoCloseable {
 
     override fun close() {
         RunAll.runAll(
-            { if (currentGuard.get() === this) currentGuard.remove() },
             { bypassOverride.close() },
             { Disposer.dispose(registryOverrides) },
             {
@@ -100,13 +98,7 @@ class SlowOperationGuard : AutoCloseable {
         )
     }
 
-    fun reports(): List<Throwable> = reports.toList()
-
-    fun acknowledge(matching: (Throwable) -> Boolean) {
-        reports.removeIf(matching)
-    }
-
-    private fun isTrackedSlowOperation(): Boolean {
+    private fun isAllowedFixtureOperation(): Boolean {
         val stack = Thread.currentThread().stackTrace
         fun contains(owner: String, method: String) = stack.any { it.className == owner && it.methodName == method }
         if (!contains("com.intellij.workspaceModel.core.fileIndex.impl.WorkspaceFileIndexDataImpl", "ensureIsUpToDate")) {
@@ -126,13 +118,5 @@ class SlowOperationGuard : AutoCloseable {
         val createsFixtureFile = contains("com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl", "addFileToProject") &&
             contains("com.intellij.psi.impl.file.impl.FileManagerImpl", "findFile")
         return (opensEditor && (daemonListener || readerMode)) || cacheCleanup || createsFixtureFile
-    }
-
-    companion object {
-        private val currentGuard = ThreadLocal<SlowOperationGuard>()
-
-        fun current(): SlowOperationGuard = checkNotNull(currentGuard.get()) {
-            "SlowOperationGuard is only installed on the EDT for light tests"
-        }
     }
 }
