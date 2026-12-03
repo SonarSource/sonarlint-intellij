@@ -178,6 +178,8 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.log.SetLogLevelParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.newcode.GetNewCodeDefinitionParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesResponse
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.RetryDownloadParams
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.SetEnabledLanguagesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.progress.CancelTaskParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.remediation.aicodefix.SuggestFixParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.remediation.aicodefix.SuggestFixResponse
@@ -454,7 +456,7 @@ class BackendService : Disposable {
                 workDir,
                 EnabledLanguages.findEmbeddedPlugins(),
                 EnabledLanguages.getEmbeddedPluginsForConnectedMode(),
-                EnabledLanguages.enabledLanguagesInStandaloneMode,
+                EnabledLanguages.supportedLanguagesInStandaloneMode,
                 EnabledLanguages.extraEnabledLanguagesInConnectedMode,
                 emptySet(),
                 sonarQubeConnections,
@@ -466,7 +468,8 @@ class BackendService : Disposable {
                 LanguageSpecificRequirements(jsTsRequirements, false),
                 getGlobalSettings().isAutoTrigger,
                 null,
-                trackedProjectsLogLevel()
+                trackedProjectsLogLevel(),
+                getGlobalSettings().enabledLanguagesForBackend
             )
         )
     }
@@ -1329,6 +1332,18 @@ class BackendService : Disposable {
     fun getPluginStatuses(project: Project): CompletableFuture<GetPluginStatusesResponse> {
         val projectId = projectId(project)
         return requestFromBackend { it.pluginService.getPluginStatuses(GetPluginStatusesParams(projectId)) }
+    }
+
+    fun getStandalonePluginStatuses(): CompletableFuture<GetPluginStatusesResponse> {
+        return requestFromBackend { it.pluginService.getPluginStatuses(GetPluginStatusesParams(null)) }
+    }
+
+    fun setEnabledLanguages(languages: Set<Language>?) {
+        notifyBackend { it.pluginService.setEnabledLanguages(SetEnabledLanguagesParams(languages)) }
+    }
+
+    fun retryDownload(language: Language) {
+        notifyBackend { it.pluginService.retryDownload(RetryDownloadParams(null, language)) }
     }
 
     fun getAiIntegrationState(project: Project?, detectedAgents: List<AiAgent>): CompletableFuture<AiIntegrationSnapshot> {

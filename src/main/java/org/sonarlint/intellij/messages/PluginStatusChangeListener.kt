@@ -19,15 +19,47 @@
  */
 package org.sonarlint.intellij.messages
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.util.messages.Topic
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
 val PLUGIN_STATUS_CHANGE_TOPIC = Topic.create(
     "Plugin status change events",
-    PluginStatusChangeListener::class.java
+    PluginStatusChangeListener::class.java,
 )
 
 fun interface PluginStatusChangeListener {
 
-    fun pluginStatusesChanged()
+    /**
+     * @param configScopeId null is the standalone snapshot. Global settings listen for that, because they are not a project scope.
+     */
+    fun pluginStatusesChanged(configScopeId: String?, pluginStatuses: List<PluginStatusDto>)
 
+}
+
+/**
+ * Bus listeners run on the publisher's thread. The settings dialog is modal, so the Swing update is scheduled for any modality
+ * and runs on the EDT while that dialog is open.
+ */
+internal fun onPluginStatusUiThread(update: () -> Unit) {
+    val application = ApplicationManager.getApplication()
+    if (application.isDispatchThread) {
+        update()
+    } else {
+        application.invokeLater(update, ModalityState.any())
+    }
+}
+
+internal fun mergePluginStatuses(current: List<PluginStatusDto>, updates: List<PluginStatusDto>): List<PluginStatusDto> {
+    if (current.isEmpty()) {
+        return updates
+    }
+    val updatesByLanguage = updates.mapNotNull { status -> status.language?.let { it to status } }.toMap()
+    val merged = current.map { row ->
+        val language = row.language
+        if (language != null && language in updatesByLanguage) updatesByLanguage.getValue(language) else row
+    }
+    val shown = merged.mapNotNull { it.language }.toSet()
+    return merged + updates.filter { it.language != null && it.language !in shown }
 }

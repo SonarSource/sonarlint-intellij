@@ -19,8 +19,14 @@
  */
 package org.sonarlint.intellij
 
+import com.intellij.notification.NotificationAction
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.guessModuleDir
 import com.intellij.openapi.project.guessProjectDir
+import com.intellij.ui.components.JBTabbedPane
+import com.intellij.util.ui.UIUtil
 import java.nio.file.Paths
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -34,6 +40,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
+import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
@@ -62,6 +69,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.embeddedserver.Embedde
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageActionItem
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageType
 import org.sonarsource.sonarlint.core.rpc.protocol.client.plugin.DidSkipLoadingPluginParams
+import org.sonarsource.sonarlint.core.rpc.protocol.client.language.LanguageEnablementTrigger
 import org.sonarsource.sonarlint.core.rpc.protocol.common.ClientFileDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Either
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
@@ -333,7 +341,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     fun should_publish_plugin_status_change_event() {
         var notificationReceived = false
         val connection = project.messageBus.connect(testRootDisposable)
-        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener {
+        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { _, _ ->
             notificationReceived = true
         })
 
@@ -383,6 +391,69 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         client.didChangePluginStatuses(projectBackendId, listOf(PluginStatusDto(Language.PYTHON, "Python", PluginStateDto.SYNCED, null, null, null, null)))
 
         assertThat(projectNotifications).isEmpty()
+    }
+
+    @Test
+    fun should_open_enabled_languages_settings_from_the_file_suggestion() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.PYTHON), LanguageEnablementTrigger.FILE_OPENED)
+
+        assertThat(projectNotifications).extracting("title", "content").containsExactly(
+            tuple(
+                "SonarQube for IDE - language detected",
+                "We detected the usage of Python. Would you like to enable this language for analysis?"
+            )
+        )
+        assertThat(projectNotifications[0].groupId).isEqualTo("SonarQube for IDE: Language Suggestions")
+        assertThat(projectNotifications[0].isImportant).isTrue()
+        val actions = projectNotifications[0].actions
+        assertThat(actions.map { it.templatePresentation.text }).containsExactly("Enable", "Manage languages", "Don't ask again")
+
+        val showSettings = mock(ShowSettingsUtil::class.java)
+        replaceApplicationService(ShowSettingsUtil::class.java, showSettings)
+        var selectedTab: String? = null
+        whenever(showSettings.editConfigurable(eq(project), any<Configurable>(), any<Runnable>())).thenAnswer { invocation ->
+            val configurable = invocation.getArgument<Configurable>(1)
+            val component = configurable.createComponent()
+            invocation.getArgument<Runnable>(2).run()
+            val tabs = UIUtil.findComponentOfType(component, JBTabbedPane::class.java)
+            selectedTab = tabs?.getTitleAt(tabs.selectedIndex)
+            false
+        }
+
+        ApplicationManager.getApplication().invokeAndWait {
+            (actions[1] as NotificationAction).actionPerformed(SonarLintTestUtils.createAnActionEvent(project), projectNotifications[0])
+        }
+
+        assertThat(selectedTab).isEqualTo("Enabled Languages")
+        assertThat(globalSettings.isLanguageSuggestionDismissed(Language.PYTHON)).isFalse()
+    }
+
+    @Test
+    fun should_ask_to_enable_every_detected_language() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS, Language.PYTHON), LanguageEnablementTrigger.PROJECT_FILES)
+
+        assertThat(projectNotifications).extracting("title", "content").containsExactly(
+            tuple(
+                "SonarQube for IDE - languages detected",
+                "We detected the usage of JavaScript and Python. Would you like to enable these languages for analysis?"
+            )
+        )
+
+        clearNotifications()
+        client.suggestEnablingLanguages(
+            projectBackendId,
+            setOf(Language.RUBY, Language.JS, Language.PYTHON),
+            LanguageEnablementTrigger.FILE_OPENED
+        )
+
+        assertThat(projectNotifications).extracting("title", "content").containsExactly(
+            tuple(
+                "SonarQube for IDE - languages detected",
+                "We detected the usage of JavaScript, Python and Ruby. Would you like to enable these languages for analysis?"
+            )
+        )
     }
 
     @Test

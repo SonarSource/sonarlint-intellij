@@ -99,8 +99,10 @@ import org.sonarlint.intellij.finding.sca.DependencyRisksCache
 import org.sonarlint.intellij.finding.sca.LocalDependencyRisk
 import org.sonarlint.intellij.fix.ShowFixSuggestion
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
+import org.sonarlint.intellij.core.LanguageEnablement
 import org.sonarlint.intellij.notifications.AnalysisRequirementNotifications.notifyOnceForSkippedPlugins
 import org.sonarlint.intellij.notifications.GenerateTokenAction
+import org.sonarlint.intellij.notifications.OpenEnabledLanguagesSettingsAction
 import org.sonarlint.intellij.notifications.OpenLinkAction
 import org.sonarlint.intellij.notifications.OpenProjectSettingsAction
 import org.sonarlint.intellij.notifications.OpenSupportedLanguagesPanelAction
@@ -162,6 +164,8 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.telemetry.TelemetryCli
 import org.sonarsource.sonarlint.core.rpc.protocol.common.ClientFileDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Either
 import org.sonarsource.sonarlint.core.rpc.protocol.common.FlowDto
+import org.sonarsource.sonarlint.core.rpc.protocol.client.language.LanguageEnablementTrigger
+import org.sonarsource.sonarlint.core.client.utils.Language as ClientLanguage
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 import org.sonarsource.sonarlint.core.rpc.protocol.common.SonarCloudRegion
 import org.sonarsource.sonarlint.core.rpc.protocol.common.TextRangeDto
@@ -1011,6 +1015,39 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         getService(project, PromotionProvider::class.java).processExtraLanguagePromotion(languagesToPromote)
     }
 
+    override fun suggestEnablingLanguages(configurationScopeId: String, languages: Set<Language>, trigger: LanguageEnablementTrigger) {
+        val pending = languages.filterNot { getGlobalSettings().isLanguageSuggestionDismissed(it) }.toSet()
+        if (pending.isEmpty()) return
+
+        val project = findModule(configurationScopeId)?.project
+            ?: BackendService.findProject(configurationScopeId) ?: return
+
+        get(project).notifyLanguageSuggestion(
+            languageEnablementTitle(pending),
+            languageEnablementSuggestion(pending),
+            NotificationAction.createSimple("Enable") {
+                LanguageEnablement.enable(pending)
+                getGlobalSettings().dismissLanguageSuggestions(pending)
+            },
+            OpenEnabledLanguagesSettingsAction(project),
+            NotificationAction.createSimple("Don't ask again") {
+                getGlobalSettings().dismissLanguageSuggestions(pending)
+            }
+        )
+    }
+
+    private fun languageEnablementTitle(languages: Set<Language>): String {
+        val languageWord = if (languages.size == 1) "language" else "languages"
+        return "SonarQube for IDE - $languageWord detected"
+    }
+
+    private fun languageEnablementSuggestion(languages: Set<Language>): String {
+        val names = languages.map { ClientLanguage.fromDto(it).label }.sorted()
+        val detected = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
+        val languageWord = if (names.size == 1) "this language" else "these languages"
+        return "We detected the usage of $detected. Would you like to enable $languageWord for analysis?"
+    }
+
     @Throws(ConfigScopeNotFoundException::class)
     override fun getBaseDir(configurationScopeId: String): Path {
         val project = BackendService.findProject(configurationScopeId)
@@ -1062,7 +1099,13 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         return collectContributedExtraProperties(module, console, contributedConfigurations)
     }
 
-    override fun didChangePluginStatuses(configScopeId: String, pluginStatuses: List<PluginStatusDto>) {
+    override fun didChangePluginStatuses(configScopeId: String?, pluginStatuses: List<PluginStatusDto>) {
+        ApplicationManager.getApplication().messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC)
+            .pluginStatusesChanged(configScopeId, pluginStatuses)
+
+        if (configScopeId == null) {
+            return
+        }
         val project = findProject(configScopeId) ?: return
 
         val failedPluginNames = pluginStatuses
@@ -1085,7 +1128,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
             )
         }
 
-        project.messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC).pluginStatusesChanged()
+        project.messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC).pluginStatusesChanged(configScopeId, pluginStatuses)
     }
 
     override fun getFileExclusions(configurationScopeId: String): Set<String> {
