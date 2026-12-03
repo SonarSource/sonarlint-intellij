@@ -27,8 +27,10 @@ import com.intellij.util.xmlb.annotations.XMap;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +39,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.sonarlint.intellij.common.util.SonarLintUtils;
+import org.sonarlint.intellij.core.EnabledLanguages;
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language;
 
 import static org.sonarlint.intellij.common.util.SonarLintUtils.equalsIgnoringTrailingSlash;
 
@@ -64,6 +68,11 @@ public final class SonarLintGlobalSettings {
   private boolean secretsNeverBeenAnalysed = true;
   private boolean neverDownloadCFamilyAnalyzer = false;
 
+  /** False until the user changes the language selection. The backend then enables every supported language. */
+  private boolean enabledLanguagesCustomized;
+  private List<String> enabledLanguageNames = new ArrayList<>();
+  private List<String> dismissedLanguageSuggestions = new ArrayList<>();
+
   public SonarLintGlobalSettings() {}
 
   public SonarLintGlobalSettings(SonarLintGlobalSettings original) {
@@ -77,6 +86,9 @@ public final class SonarLintGlobalSettings {
     this.secretsNeverBeenAnalysed = original.secretsNeverBeenAnalysed;
     this.taintVulnerabilitiesTabDisclaimerDismissed = original.taintVulnerabilitiesTabDisclaimerDismissed;
     this.neverDownloadCFamilyAnalyzer = original.neverDownloadCFamilyAnalyzer;
+    this.enabledLanguagesCustomized = original.enabledLanguagesCustomized;
+    this.enabledLanguageNames = new ArrayList<>(original.enabledLanguageNames);
+    this.dismissedLanguageSuggestions = new ArrayList<>(original.dismissedLanguageSuggestions);
 
     this.servers = new LinkedList<>(original.servers);
     this.fileExclusions = new LinkedList<>(original.fileExclusions);
@@ -261,6 +273,74 @@ public final class SonarLintGlobalSettings {
 
   public void setNeverDownloadCFamilyAnalyzer(boolean neverDownloadCFamilyAnalyzer) {
     this.neverDownloadCFamilyAnalyzer = neverDownloadCFamilyAnalyzer;
+  }
+
+  public boolean isEnabledLanguagesCustomized() {
+    return enabledLanguagesCustomized;
+  }
+
+  public void setEnabledLanguagesCustomized(boolean enabledLanguagesCustomized) {
+    this.enabledLanguagesCustomized = enabledLanguagesCustomized;
+  }
+
+  public List<String> getEnabledLanguageNames() {
+    return enabledLanguageNames;
+  }
+
+  public void setEnabledLanguageNames(List<String> enabledLanguageNames) {
+    this.enabledLanguageNames = new ArrayList<>(enabledLanguageNames);
+  }
+
+  public List<String> getDismissedLanguageSuggestions() {
+    return dismissedLanguageSuggestions;
+  }
+
+  public void setDismissedLanguageSuggestions(List<String> dismissedLanguageSuggestions) {
+    this.dismissedLanguageSuggestions = new ArrayList<>(dismissedLanguageSuggestions);
+  }
+
+  /**
+   * @return the user selection. When the user has never chosen, the languages that are enabled by default.
+   */
+  public Set<Language> getEnabledLanguagesForBackend() {
+    if (!enabledLanguagesCustomized) {
+      return EnabledLanguages.defaultEnabledLanguages();
+    }
+    var enabled = EnumSet.noneOf(Language.class);
+    enabled.addAll(toLanguages(enabledLanguageNames));
+    enabled.retainAll(EnabledLanguages.getSupportedLanguagesInStandaloneMode());
+    return enabled;
+  }
+
+  public Set<Language> getEnabledLanguages() {
+    return toLanguages(enabledLanguageNames);
+  }
+
+  public void setEnabledLanguages(Set<Language> languages) {
+    this.enabledLanguagesCustomized = true;
+    this.enabledLanguageNames = languages.stream().map(Language::name).distinct().sorted().toList();
+  }
+
+  public boolean isLanguageSuggestionDismissed(Language language) {
+    return dismissedLanguageSuggestions.contains(language.name());
+  }
+
+  public void dismissLanguageSuggestions(Set<Language> languages) {
+    var names = new LinkedHashSet<>(dismissedLanguageSuggestions);
+    languages.forEach(language -> names.add(language.name()));
+    this.dismissedLanguageSuggestions = new ArrayList<>(names);
+  }
+
+  private static Set<Language> toLanguages(List<String> names) {
+    var languages = EnumSet.noneOf(Language.class);
+    for (var name : names) {
+      try {
+        languages.add(Language.valueOf(name));
+      } catch (IllegalArgumentException ignored) {
+        // A language removed from the protocol stays in the saved settings and is ignored.
+      }
+    }
+    return languages;
   }
 
   public static class Rule {

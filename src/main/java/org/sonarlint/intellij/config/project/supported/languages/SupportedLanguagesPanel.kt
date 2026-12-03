@@ -20,8 +20,8 @@
 package org.sonarlint.intellij.config.project.supported.languages
 
 import com.intellij.ide.BrowserUtil
-import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.project.Project
+import com.intellij.util.messages.MessageBusConnection
 import com.intellij.ui.HyperlinkLabel
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
@@ -46,10 +46,13 @@ import org.sonarlint.intellij.config.ConfigurationPanel
 import org.sonarlint.intellij.config.project.SonarLintProjectSettings
 import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.documentation.SonarLintDocumentation
+import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
 import org.sonarlint.intellij.messages.PluginStatusChangeListener
+import org.sonarlint.intellij.messages.mergePluginStatuses
+import org.sonarlint.intellij.messages.onPluginStatusUiThread
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry
-import org.sonarlint.intellij.ui.UiUtils.Companion.runOnUiThread
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
 private val BACKGROUND_COLOR = JBColor(Color(49, 52, 56), Color(49, 52, 56))
 private val BORDER_COLOR = JBColor(Color(69, 73, 78), Color(69, 73, 78))
@@ -63,6 +66,9 @@ class SupportedLanguagesPanel(
     private val bannerPanel = JPanel(BorderLayout())
     private val table = JBTable()
     private var tableModel = SupportedLanguagesTableModel(emptyList())
+    private var disposed = false
+    private var statusGeneration = 0
+    private val statusChanges: MessageBusConnection = project.messageBus.connect()
     private val extendedLangLabel = JBLabel("<html><u>extended language support</u></html>").apply {
         foreground = UIUtil.getLabelForeground()
     }
@@ -81,6 +87,12 @@ class SupportedLanguagesPanel(
         panel.add(northPanel, BorderLayout.NORTH)
         panel.add(scrollPane, BorderLayout.CENTER)
         panel.border = JBUI.Borders.empty(8)
+        statusChanges.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, this)
+    }
+
+    fun dispose() {
+        disposed = true
+        statusChanges.disconnect()
     }
 
     private fun buildBanner() {
@@ -179,6 +191,7 @@ class SupportedLanguagesPanel(
     }
 
     private fun fetchAndRefreshStatuses() {
+        val generation = ++statusGeneration
         getService(BackendService::class.java).getPluginStatuses(project)
             .thenAccept { response ->
                 val premiumLanguages = response.pluginStatuses
@@ -186,17 +199,17 @@ class SupportedLanguagesPanel(
                     .mapNotNull { it.pluginName }
                     .sorted()
                     .joinToString(", ")
-                
-                val filteredStatuses = response.pluginStatuses.filter { it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM }
-                runOnUiThread(project, ModalityState.stateForComponent(panel)) {
-                    if (!project.isDisposed) {
-                        if (premiumLanguages.isNotEmpty()) {
-                            extendedLangLabel.toolTipText = premiumLanguages
-                        }
-                        tableModel = SupportedLanguagesTableModel(filteredStatuses)
-                        table.model = tableModel
-                        applyColumnRenderers()
+                val filteredStatuses = response.pluginStatuses.filter {
+                    it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM
+                }
+                onPluginStatusUiThread {
+                    if (disposed || project.isDisposed || generation != statusGeneration) {
+                        return@onPluginStatusUiThread
                     }
+                    if (premiumLanguages.isNotEmpty()) {
+                        extendedLangLabel.toolTipText = premiumLanguages
+                    }
+                    showStatuses(filteredStatuses)
                 }
             }
             .exceptionally { error ->
@@ -205,8 +218,21 @@ class SupportedLanguagesPanel(
             }
     }
 
-    override fun pluginStatusesChanged() {
-        fetchAndRefreshStatuses()
+    override fun pluginStatusesChanged(configScopeId: String?, pluginStatuses: List<PluginStatusDto>) {
+        onPluginStatusUiThread {
+            if (disposed || project.isDisposed) {
+                return@onPluginStatusUiThread
+            }
+            statusGeneration++
+            showStatuses(mergePluginStatuses(tableModel.currentStatuses(), pluginStatuses))
+        }
+    }
+
+    private fun showStatuses(statuses: List<PluginStatusDto>) {
+        val visible = statuses.filter { it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM }
+        tableModel = SupportedLanguagesTableModel(visible)
+        table.model = tableModel
+        applyColumnRenderers()
     }
 
 }

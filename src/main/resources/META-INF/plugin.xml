@@ -328,6 +328,8 @@
                            displayType="STICKY_BALLOON"/>
         <notificationGroup id="SonarQube for IDE: Binding Suggestions"
                            displayType="STICKY_BALLOON"/>
+        <notificationGroup id="SonarQube for IDE: Language Suggestions"
+                           displayType="STICKY_BALLOON"/>
         <notificationGroup id="SonarQube for IDE: Security Hotspot Review"
                            displayType="BALLOON"/>
         <notificationGroup id="SonarQube for IDE: Mark Issue as Resolved"
