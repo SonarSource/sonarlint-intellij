@@ -60,6 +60,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.sonarlint.intellij.AbstractSonarLintLightTests
+import org.sonarlint.intellij.fixtures.awaitUntil
 import org.sonarlint.intellij.config.Settings.getSettingsFor
 import org.sonarlint.intellij.config.global.ServerConnection
 import org.sonarlint.intellij.config.global.credentials.CredentialsService
@@ -919,6 +920,27 @@ class McpConfigurationCoordinatorTests : AbstractSonarLintLightTests() {
         runFixtureIo { queued.removeFirst().run() }
         verify(telemetry).aiIntegrationAction(AiIntegrationAction.OPEN_MCP_CONFIGURATION, AiIntegrationActionStatus.FAILED, AiAgent.CLAUDE_CODE)
         assertThat(origins).isEmpty()
+    }
+
+    @Test
+    fun `opening the configuration never reaches the UI adapter on the EDT`() {
+        val onEdt = java.util.concurrent.atomic.AtomicReference<Boolean>()
+        val adapter = mock<McpUiAdapter>()
+        whenever(adapter.openConfiguration(any(), any())).thenAnswer {
+            onEdt.set(ApplicationManager.getApplication().isDispatchThread)
+            true
+        }
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            ApplicationManager.getApplication().invokeAndWait {
+                McpConfigurationCoordinator(backend, registry, credentials, adapter, pool)
+                    .openConfiguration(project, AiAgent.CURSOR, setupSnapshot())
+            }
+            awaitUntil { onEdt.get() != null }
+            assertThat(onEdt.get()).isFalse()
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     private fun setupSnapshot(state: McpConfigurationState = McpConfigurationState.NOT_CONFIGURED) = baseSnapshot().copy(mcpConfigurations = mapOf(
