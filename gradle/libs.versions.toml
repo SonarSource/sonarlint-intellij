@@ -34,7 +34,7 @@ junit-four = "4.13.2"
 mockito-kotlin = "6.4.0"
 mockito = "5.25.0"
 assertj = "3.27.7"
-awaitility = "4.3.0"
+awaitility = "4.4.0"
 
 its-remote = "0.11.23"
 plugin-verifier = "1.398"
