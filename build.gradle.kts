@@ -5,13 +5,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.nio.file.Files
-import java.nio.file.Paths
 import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.models.ProductRelease
@@ -275,7 +270,6 @@ fun setupSandbox(destinationDir: File, pluginName: Property<String>) {
 
     copyPlugins(pluginsDir)
     copySloop(destinationDir, pluginName)
-    unzipEslintBridgeBundle(pluginsDir)
 }
 
 fun copyPlugins(pluginsDir: File) {
@@ -291,42 +285,6 @@ fun copySloop(destinationDir: File, pluginName: Property<String>) {
             from(zipTree(artifact.file))
             into(file("$destinationDir/${pluginName.get()}/sloop/"))
         }
-    }
-}
-
-fun unzipEslintBridgeBundle(pluginsDir: File) {
-    val jarPath = pluginsDir.listFiles()?.find {
-        it.name.startsWith("sonar-javascript-plugin-") && it.name.endsWith(".jar")
-    } ?: throw GradleException("sonar-javascript-plugin-* JAR not found in $pluginsDir")
-
-    ZipFile(jarPath).use { zipFile ->
-        val entry = zipFile.entries().asSequence().find { it.name.matches(Regex("sonarjs-.*\\.tgz")) }
-            ?: throw GradleException("eslint bridge server bundle not found in JAR $jarPath")
-
-        val outputFolderPath = Paths.get("$pluginsDir/eslint-bridge")
-        val outputFilePath = outputFolderPath.resolve(entry.name)
-
-        Files.createDirectories(outputFolderPath)
-
-        zipFile.getInputStream(entry).use { input ->
-            Files.copy(input, outputFilePath)
-        }
-
-        GzipCompressorInputStream(Files.newInputStream(outputFilePath)).use { gzipInput ->
-            TarArchiveInputStream(gzipInput).use { tarInput ->
-                generateSequence { tarInput.nextEntry }
-                    .forEach { tarEntry ->
-                        val outputFile = outputFolderPath.resolve(tarEntry.name).toFile()
-                        if (tarEntry.isDirectory) {
-                            outputFile.mkdirs()
-                        } else {
-                            outputFile.parentFile.mkdirs()
-                            Files.copy(tarInput, outputFile.toPath())
-                        }
-                    }
-            }
-        }
-        Files.deleteIfExists(outputFilePath)
     }
 }
 

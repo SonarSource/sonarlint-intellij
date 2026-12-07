@@ -437,8 +437,7 @@ class BackendService : Disposable {
         val nonDefaultRpcRulesConfigurationByKey =
             getGlobalSettings().rulesByKey.mapValues { StandaloneRuleConfigDto(it.value.isActive, it.value.params) }
         val nodeJsPath = NodeJsSettings.getNodeJsPathForInitialization()?.let { Paths.get(it) }
-        val eslintBridgePath = generateEslintBridgePath()
-        val jsTsRequirements = JsTsRequirementsDto(nodeJsPath, eslintBridgePath)
+        val jsTsRequirements = JsTsRequirementsDto(nodeJsPath, null)
         val workDir = Paths.get(PathManager.getTempPath()).resolve("sonarlint")
         // e.g. IntelliJ IDEA 2024.3.2
         val host = "${ApplicationInfo.getInstance().versionName} ${ApplicationInfo.getInstance().fullVersion}"
@@ -503,11 +502,6 @@ class BackendService : Disposable {
             capabilities.add(BackendCapability.MONITORING)
         }
         return capabilities
-    }
-
-    private fun generateEslintBridgePath(): Path {
-        val pluginPath = getService(SonarLintPlugin::class.java).path
-        return pluginPath.resolve("plugins/eslint-bridge")
     }
 
     private fun getHttpConfiguration(): HttpConfigurationDto {
