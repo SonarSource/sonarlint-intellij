@@ -19,6 +19,7 @@
  */
 package org.sonarlint.intellij
 
+import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.Configurable
@@ -447,25 +448,45 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
+    fun should_close_the_language_suggestion_when_the_user_chooses() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.PYTHON), LanguageEnablementTrigger.FILE_OPENED)
+        val enableNotification = projectNotifications.single()
+
+        performNotificationAction(enableNotification, "Enable")
+
+        assertThat(enableNotification.isExpired).isTrue()
+        assertThat(globalSettings.enabledLanguages).contains(Language.PYTHON)
+        assertThat(globalSettings.isLanguageSuggestionDismissed(Language.PYTHON)).isTrue()
+
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.FILE_OPENED)
+        val dismissNotification = projectNotifications.single { !it.isExpired }
+        val enabledBeforeDismiss = globalSettings.enabledLanguages
+
+        performNotificationAction(dismissNotification, "Don't ask again")
+
+        assertThat(dismissNotification.isExpired).isTrue()
+        assertThat(globalSettings.isLanguageSuggestionDismissed(Language.JS)).isTrue()
+        assertThat(globalSettings.enabledLanguages).isEqualTo(enabledBeforeDismiss)
+    }
+
+    @Test
     fun should_ask_to_enable_every_detected_language() {
         globalSettings.dismissedLanguageSuggestions = emptyList()
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS, Language.PYTHON), LanguageEnablementTrigger.PROJECT_FILES)
 
-        assertThat(projectNotifications).extracting("title", "content").containsExactly(
-            tuple(
-                "SonarQube for IDE - languages detected",
-                "We detected the usage of JavaScript and Python. Would you like to enable these languages for analysis?"
-            )
-        )
+        val first = projectNotifications.single()
+        assertThat(first.title).isEqualTo("SonarQube for IDE - languages detected")
+        assertThat(first.content).isEqualTo("We detected the usage of JavaScript and Python. Would you like to enable these languages for analysis?")
 
-        clearNotifications()
         client.suggestEnablingLanguages(
             projectBackendId,
             setOf(Language.RUBY, Language.JS, Language.PYTHON),
             LanguageEnablementTrigger.FILE_OPENED
         )
 
-        assertThat(projectNotifications).extracting("title", "content").containsExactly(
+        assertThat(first.isExpired).isTrue()
+        assertThat(projectNotifications.filter { !it.isExpired }).extracting("title", "content").containsExactly(
             tuple(
                 "SonarQube for IDE - languages detected",
                 "We detected the usage of JavaScript, Python and Ruby. Would you like to enable these languages for analysis?"
@@ -736,6 +757,13 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
         // Wait for the background task to complete
         future.get(5, TimeUnit.SECONDS)
+    }
+
+    private fun performNotificationAction(notification: Notification, actionText: String) {
+        val action = notification.actions.single { it.templatePresentation.text == actionText } as NotificationAction
+        ApplicationManager.getApplication().invokeAndWait {
+            action.actionPerformed(SonarLintTestUtils.createAnActionEvent(project), notification)
+        }
     }
 
 }

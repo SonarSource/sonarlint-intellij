@@ -1017,12 +1017,12 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         get(project).notifyLanguageSuggestion(
             languageEnablementTitle(pending),
             languageEnablementSuggestion(pending),
-            NotificationAction.createSimple("Enable") {
+            NotificationAction.createSimpleExpiring("Enable") {
                 LanguageEnablement.setEnabled(pending, true)
                 getGlobalSettings().dismissLanguageSuggestions(pending)
             },
             OpenEnabledLanguagesSettingsAction(project),
-            NotificationAction.createSimple("Don't ask again") {
+            NotificationAction.createSimpleExpiring("Don't ask again") {
                 getGlobalSettings().dismissLanguageSuggestions(pending)
             }
         )
@@ -1128,6 +1128,8 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
                 RestartBackendNotificationAction()
             )
         }
+
+        project.messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC).pluginStatusesChanged(configScopeId, pluginStatuses)
     }
 
     override fun getFileExclusions(configurationScopeId: String): Set<String> {

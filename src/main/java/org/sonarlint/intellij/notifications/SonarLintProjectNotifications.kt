@@ -97,6 +97,7 @@ class SonarLintProjectNotifications(private val myProject: Project) {
 
     private var storageErrorNotificationShown = AtomicBoolean(false)
     private var lastBindingSuggestion: Notification? = null
+    private var lastLanguageSuggestion: Notification? = null
     private var currentOpenFindingNotification: Notification? = null
 
     fun reset() {
@@ -329,7 +330,8 @@ class SonarLintProjectNotifications(private val myProject: Project) {
     }
 
     fun notifyLanguageSuggestion(title: String, message: String, vararg actions: AnAction) {
-        languageSuggestionGroup.createNotification(
+        lastLanguageSuggestion?.expire()
+        lastLanguageSuggestion = languageSuggestionGroup.createNotification(
             title,
             message,
             NotificationType.INFORMATION
