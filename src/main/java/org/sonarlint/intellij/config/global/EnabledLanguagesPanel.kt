@@ -315,13 +315,19 @@ class EnabledLanguagesPanel(
                     .sorted()
                     .joinToString(", ")
                 onPluginStatusUiThread {
-                    if (disposed || generation != statusGeneration) {
+                    if (disposed) {
                         return@onPluginStatusUiThread
                     }
                     if (premiumLanguages.isNotEmpty()) {
                         extendedLangLabel.toolTipText = premiumLanguages
                     }
-                    showStatuses(response.pluginStatuses)
+                    // A status push that arrived while this request was in flight is newer and wins per language.
+                    val statuses = if (generation == statusGeneration) {
+                        response.pluginStatuses
+                    } else {
+                        mergePluginStatuses(response.pluginStatuses, tableModel.currentStatuses())
+                    }
+                    showStatuses(statuses)
                 }
             }
             .exceptionally { error ->

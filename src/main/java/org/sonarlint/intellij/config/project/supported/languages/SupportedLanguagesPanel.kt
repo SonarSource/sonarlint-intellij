@@ -203,13 +203,18 @@ class SupportedLanguagesPanel(
                     it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM
                 }
                 onPluginStatusUiThread {
-                    if (disposed || project.isDisposed || generation != statusGeneration) {
+                    if (disposed || project.isDisposed) {
                         return@onPluginStatusUiThread
                     }
                     if (premiumLanguages.isNotEmpty()) {
                         extendedLangLabel.toolTipText = premiumLanguages
                     }
-                    showStatuses(filteredStatuses)
+                    val statuses = if (generation == statusGeneration) {
+                        filteredStatuses
+                    } else {
+                        mergePluginStatuses(filteredStatuses, tableModel.currentStatuses())
+                    }
+                    showStatuses(statuses)
                 }
             }
             .exceptionally { error ->
@@ -219,6 +224,9 @@ class SupportedLanguagesPanel(
     }
 
     override fun pluginStatusesChanged(configScopeId: String?, pluginStatuses: List<PluginStatusDto>) {
+        if (!belongsToThisProject(configScopeId)) {
+            return
+        }
         onPluginStatusUiThread {
             if (disposed || project.isDisposed) {
                 return@onPluginStatusUiThread
@@ -226,6 +234,16 @@ class SupportedLanguagesPanel(
             statusGeneration++
             showStatuses(mergePluginStatuses(tableModel.currentStatuses(), pluginStatuses))
         }
+    }
+
+    private fun belongsToThisProject(configScopeId: String?): Boolean {
+        if (configScopeId == null) {
+            return false
+        }
+        if (BackendService.findProject(configScopeId) == project) {
+            return true
+        }
+        return BackendService.findModule(configScopeId)?.project == project
     }
 
     private fun showStatuses(statuses: List<PluginStatusDto>) {

@@ -68,7 +68,7 @@ public final class SonarLintGlobalSettings {
   private boolean secretsNeverBeenAnalysed = true;
   private boolean neverDownloadCFamilyAnalyzer = false;
 
-  /** False until the user changes the language selection. The backend then enables every supported language. */
+  /** False until the user changes the language selection. The IDE then enables the default languages. */
   private boolean enabledLanguagesCustomized;
   private List<String> enabledLanguageNames = new ArrayList<>();
   private List<String> dismissedLanguageSuggestions = new ArrayList<>();
