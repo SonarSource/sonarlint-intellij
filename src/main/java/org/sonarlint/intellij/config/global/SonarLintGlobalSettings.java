@@ -29,6 +29,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language;
 import org.sonarlint.intellij.common.util.SonarLintUtils;
 
 import static org.sonarlint.intellij.common.util.SonarLintUtils.equalsIgnoringTrailingSlash;
@@ -72,6 +74,7 @@ public final class SonarLintGlobalSettings {
    */
   @Nullable
   private List<String> enabledLanguageNames;
+  private List<String> dismissedLanguageSuggestions = new ArrayList<>();
 
   public SonarLintGlobalSettings() {}
 
@@ -87,6 +90,7 @@ public final class SonarLintGlobalSettings {
     this.taintVulnerabilitiesTabDisclaimerDismissed = original.taintVulnerabilitiesTabDisclaimerDismissed;
     this.neverDownloadCFamilyAnalyzer = original.neverDownloadCFamilyAnalyzer;
     this.enabledLanguageNames = original.enabledLanguageNames;
+    this.dismissedLanguageSuggestions = new ArrayList<>(original.dismissedLanguageSuggestions);
 
     this.servers = new LinkedList<>(original.servers);
     this.fileExclusions = new LinkedList<>(original.fileExclusions);
@@ -280,6 +284,24 @@ public final class SonarLintGlobalSettings {
 
   public void setEnabledLanguageNames(@Nullable List<String> enabledLanguageNames) {
     this.enabledLanguageNames = enabledLanguageNames == null ? null : List.copyOf(enabledLanguageNames);
+  }
+
+  public List<String> getDismissedLanguageSuggestions() {
+    return dismissedLanguageSuggestions;
+  }
+
+  public void setDismissedLanguageSuggestions(List<String> dismissedLanguageSuggestions) {
+    this.dismissedLanguageSuggestions = new ArrayList<>(dismissedLanguageSuggestions);
+  }
+
+  public boolean isLanguageSuggestionDismissed(Language language) {
+    return dismissedLanguageSuggestions.contains(language.name());
+  }
+
+  public void dismissLanguageSuggestions(Set<Language> languages) {
+    var names = new LinkedHashSet<>(dismissedLanguageSuggestions);
+    languages.forEach(language -> names.add(language.name()));
+    this.dismissedLanguageSuggestions = new ArrayList<>(names);
   }
 
   public static class Rule {

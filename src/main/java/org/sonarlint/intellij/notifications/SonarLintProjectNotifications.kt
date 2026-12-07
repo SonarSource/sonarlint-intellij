@@ -85,6 +85,8 @@ class SonarLintProjectNotifications(private val myProject: Project) {
         NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Server Notifications")
     private val bindingSuggestionGroup =
         NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Binding Suggestions")
+    private val languageSuggestionGroup =
+        NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Language Suggestions")
     private val openInIdeGroup: NotificationGroup =
         NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Open in IDE")
     private val secretDetectionGroup =
@@ -322,6 +324,19 @@ class SonarLintProjectNotifications(private val myProject: Project) {
             icon = SonarLintIcons.SONARQUBE_FOR_INTELLIJ
             action?.let { addAction(it) }
             addAction(DontShowAgainAction(doNotShowAgainId))
+            notify(myProject)
+        }
+    }
+
+    fun notifyLanguageSuggestion(title: String, message: String, vararg actions: AnAction) {
+        languageSuggestionGroup.createNotification(
+            title,
+            message,
+            NotificationType.INFORMATION
+        ).apply {
+            icon = SonarLintIcons.SONARQUBE_FOR_INTELLIJ
+            isImportant = true
+            actions.forEach { addAction(it) }
             notify(myProject)
         }
     }
