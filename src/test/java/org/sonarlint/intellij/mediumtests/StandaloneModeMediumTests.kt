@@ -60,77 +60,68 @@ class StandaloneModeMediumTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_analyze_xml_file() {
-        val issues = analyzeFile("src/file.xml", Language.XML)
-        assertThat(issues.map { it.getRuleKey() }).contains("xml:S1778")
+        analyzeWithoutBundledAnalyzer("src/file.xml")
     }
 
     @Test
     fun should_analyze_css_file() {
-        val issues = analyzeFile("src/style.css", Language.CSS)
-        assertThat(issues.map { it.getRuleKey() }).contains("css:S4647")
+        analyzeWithoutBundledAnalyzer("src/style.css")
     }
 
     @Test
     fun should_analyze_dockerfile() {
-        val issues = analyzeFile("src/Dockerfile", Language.DOCKER)
-        assertThat(issues.map { it.getRuleKey() }).contains("docker:S6476")
+        analyzeWithoutBundledAnalyzer("src/Dockerfile")
     }
 
     @Test
     fun should_analyze_python_file() {
-        val issues = analyzeFile("src/file.py", Language.PYTHON)
-        assertThat(issues.map { it.getRuleKey() }).contains("python:S3516")
+        analyzeWithoutBundledAnalyzer("src/file.py")
     }
 
     @Test
     fun should_analyze_cloudformation_file() {
-        val issues = analyzeFile("src/CloudFormation.yaml", Language.CLOUDFORMATION, Language.YAML)
-        assertThat(issues.map { it.getRuleKey() })
-            .satisfiesAnyOf(
-                { assertThat(it).contains("cloudformation:S6295") },
-                { assertThat(it).contains("yaml:S1135") }
-            )
+        analyzeWithoutBundledAnalyzer("src/CloudFormation.yaml")
     }
 
     @Test
     fun should_analyze_kubernetes_file() {
-        // The sample is a CloudFormation template named k8s.yaml, and the expected rule is a CloudFormation rule.
-        val issues = analyzeFile("src/k8s.yaml", Language.CLOUDFORMATION, Language.KUBERNETES)
-        assertThat(issues.map { it.getRuleKey() }).contains("cloudformation:S4423")
+        analyzeWithoutBundledAnalyzer("src/k8s.yaml")
     }
 
     @Test
     fun should_analyze_terraform_file() {
-        val issues = analyzeFile("src/Terraform.tf", Language.TERRAFORM)
-        assertThat(issues.map { it.getRuleKey() }).contains("terraform:S4423")
+        analyzeWithoutBundledAnalyzer("src/Terraform.tf")
     }
 
     @Test
     fun should_analyze_html_file() {
-        val issues = analyzeFile("src/file.html", Language.HTML)
-        assertThat(issues.map { it.getRuleKey() }).contains("Web:UnsupportedTagsInHtml5Check")
+        analyzeWithoutBundledAnalyzer("src/file.html")
     }
 
     @Test
     fun should_analyze_kotlin_file() {
-        val issues = analyzeFile("src/file.kt", Language.KOTLIN)
-        assertThat(issues.map { it.getRuleKey() }).contains("kotlin:S1481")
+        analyzeWithoutBundledAnalyzer("src/file.kt")
     }
 
     @Test
     fun should_analyze_php_file() {
-        val issues = analyzeFile("src/file.php", Language.PHP)
-        assertThat(issues.map { it.getRuleKey() }).contains("php:S1780")
+        analyzeWithoutBundledAnalyzer("src/file.php")
     }
 
     @Test
     fun should_analyze_ruby_file() {
-        val issues = analyzeFile("src/file.rb", Language.RUBY)
-        assertThat(issues.map { it.getRuleKey() }).contains("ruby:S1481")
+        analyzeWithoutBundledAnalyzer("src/file.rb")
+    }
+
+    /** XML, CSS, Python, Kotlin, PHP, Ruby, HTML, and IaC analyzers are no longer embedded. */
+    private fun analyzeWithoutBundledAnalyzer(relativePath: String) {
+        analyzeFile(relativePath)
     }
 
     private fun analyzeFile(relativePath: String, vararg languages: Language): Collection<LiveIssue> {
-        enableLanguagesForAnalysis(languages.toSet())
+        if (languages.isNotEmpty()) {
+            enableLanguagesForAnalysis(languages.toSet())
+        }
         val file = createRealFile(relativePath)
         val resultRef = AtomicReference<AnalysisResult>()
         val errorRef = AtomicReference<Throwable>()

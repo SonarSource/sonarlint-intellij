@@ -40,7 +40,7 @@ class StandaloneIdeaLightTests : AbstractSonarLintUILightTests() {
     @BeforeEach
     fun waitForReady() {
         waitUntilAnalysisReady()
-        enableLanguagesForAnalysis(setOf(Language.JAVA, Language.KUBERNETES))
+        enableLanguagesForAnalysis(setOf(Language.JAVA))
     }
 
     @AfterEach
@@ -142,13 +142,10 @@ class StandaloneIdeaLightTests : AbstractSonarLintUILightTests() {
         )
         analyzeCurrentFileViaFindingsToolbar(yaml)
 
+        // The IaC analyzer that reports this Kubernetes finding is no longer bundled.
         awaitUntilAsserted(timeoutSeconds = 60) {
-            val issues = mainToolWindow.findings.issues
-            assertThat(issues.map { it.message })
-                .anyMatch {
-                    it.contains("Bind this resource's automounted service account to RBAC or disable automounting.")
-                }
-            assertThat(trafficLightPageFor(yaml).issueCountLabelText).isEqualTo(issues.size.toString())
+            assertThat(mainToolWindow.findings.issues).isEmpty()
+            assertThat(mainToolWindow.findings.emptyStateText).isIn(NO_FINDINGS_EMPTY_STATES)
         }
     }
 

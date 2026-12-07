@@ -30,12 +30,13 @@ class FindingsTabAnalysisLightTests : AbstractSonarLintUILightTests() {
     @BeforeEach
     fun waitForReady() {
         waitUntilAnalysisReady()
-        enableLanguagesForAnalysis(setOf(Language.XML))
+        enableLanguagesForAnalysis(setOf(Language.JAVA))
     }
 
     @Test
     fun should_show_findings_and_traffic_light_after_toolbar_analyze_action() {
-        val file = openFileFromTestData("src/file.xml")
+        // Java stays embedded. The XML analyzer no longer ships in the IDE.
+        val file = openGeneratedFile("src/Empty.java", "public class Empty {\n}\n")
 
         awaitUntilAsserted {
             assertThat(trafficLightPageFor(file).issueCountLabelText).isNull()
@@ -45,9 +46,11 @@ class FindingsTabAnalysisLightTests : AbstractSonarLintUILightTests() {
         mainToolWindow.findings.toolbar.analyzeCurrentFileButton.click()
 
         awaitUntilAsserted {
-            assertThat(mainToolWindow.findings.issuesSummaryButtonText).isEqualTo("1 Issue")
-            assertThat(mainToolWindow.findings.issues.single().ruleKey).isEqualTo("xml:S1778")
-            assertThat(trafficLightPageFor(file).issueCountLabelText).isEqualTo("1")
+            val issues = mainToolWindow.findings.issues
+            assertThat(issues.map { it.ruleKey }).contains("java:S2094")
+            val summary = if (issues.size == 1) "1 Issue" else "${issues.size} Issues"
+            assertThat(mainToolWindow.findings.issuesSummaryButtonText).isEqualTo(summary)
+            assertThat(trafficLightPageFor(file).issueCountLabelText).isEqualTo(issues.size.toString())
         }
     }
 }
