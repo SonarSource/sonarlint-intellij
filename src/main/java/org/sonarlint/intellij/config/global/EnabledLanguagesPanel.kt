@@ -58,6 +58,7 @@ import org.sonarlint.intellij.core.EnabledLanguages
 import org.sonarlint.intellij.documentation.SonarLintDocumentation
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
 import org.sonarlint.intellij.messages.PluginStatusChangeListener
+import org.sonarlint.intellij.messages.PluginStatusFetchTracker
 import org.sonarlint.intellij.messages.mergePluginStatuses
 import org.sonarlint.intellij.messages.onPluginStatusUiThread
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry
@@ -107,7 +108,7 @@ class EnabledLanguagesPanel(
     private var selectedAtBuild = emptySet<Language>()
     private var loaded = false
     private var disposed = false
-    private var statusGeneration = 0
+    private val statusFetches = PluginStatusFetchTracker()
     private val statusChanges: MessageBusConnection = ApplicationManager.getApplication().messageBus.connect()
     private val extendedLangLabel = JBLabel("<html><u>extended language support</u></html>").apply {
         foreground = UIUtil.getLabelForeground()
@@ -143,7 +144,7 @@ class EnabledLanguagesPanel(
                 if (disposed) {
                     return@onPluginStatusUiThread
                 }
-                statusGeneration++
+                statusFetches.notified(statuses)
                 showStatuses(mergePluginStatuses(tableModel.currentStatuses(), statuses))
             }
         })
@@ -259,7 +260,7 @@ class EnabledLanguagesPanel(
     }
 
     private fun fetchAndRefreshStatuses() {
-        val generation = ++statusGeneration
+        val generation = statusFetches.startFetch()
         getService(BackendService::class.java).getStandalonePluginStatuses()
             .thenAccept { response ->
                 val premiumLanguages = response.pluginStatuses
@@ -274,16 +275,12 @@ class EnabledLanguagesPanel(
                     if (premiumLanguages.isNotEmpty()) {
                         extendedLangLabel.toolTipText = premiumLanguages
                     }
-                    // A status push that arrived while this request was in flight is newer and wins per language.
-                    val statuses = if (generation == statusGeneration) {
-                        response.pluginStatuses
-                    } else {
-                        mergePluginStatuses(response.pluginStatuses, tableModel.currentStatuses())
-                    }
-                    showStatuses(statuses)
+                    // A status push that arrived while this request was in flight is newer and wins for its languages.
+                    statusFetches.fetched(generation, response.pluginStatuses)?.let { showStatuses(it) }
                 }
             }
             .exceptionally { error ->
+                onPluginStatusUiThread { statusFetches.failed(generation) }
                 LOG.warn("Failed to fetch plugin statuses", error)
                 null
             }

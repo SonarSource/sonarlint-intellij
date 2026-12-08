@@ -69,7 +69,8 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         val optional = languages.rows.filter { !it.enabled && it.status != "Only with Cloud or Server" }
         val connectedOnly = languages.rows.filter { it.status == "Only with Cloud or Server" }
 
-        assertThat(enabled.map { it.name }).containsExactly("Secrets", "Text")
+        // The light tests run in IntelliJ IDEA, where the defaults are Secrets, Text, Java and Kotlin.
+        assertThat(enabled.map { it.name }).containsExactly("Java", "Kotlin", "Secrets", "Text")
         assertThat(optional.map { it.name }).isSortedAccordingTo(String.CASE_INSENSITIVE_ORDER).isNotEmpty()
         assertThat(connectedOnly.map { it.name }).isSortedAccordingTo(String.CASE_INSENSITIVE_ORDER).isNotEmpty()
         assertThat(languages.rows.map { it.name }).containsExactlyElementsOf(
