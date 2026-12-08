@@ -178,7 +178,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.log.SetLogLevelParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.newcode.GetNewCodeDefinitionParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesResponse
-import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.SetEnabledLanguagesParams
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.SetStandaloneEnabledLanguagesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.progress.CancelTaskParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.remediation.aicodefix.SuggestFixParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.remediation.aicodefix.SuggestFixResponse
@@ -1338,7 +1338,7 @@ class BackendService : Disposable {
     }
 
     fun setEnabledLanguages(languages: Set<Language>?) {
-        notifyBackend { it.pluginService.setEnabledLanguages(SetEnabledLanguagesParams(languages)) }
+        notifyBackend { it.pluginService.setStandaloneEnabledLanguages(SetStandaloneEnabledLanguagesParams(languages)) }
     }
 
     fun getAiIntegrationState(project: Project?, detectedAgents: List<AiAgent>): CompletableFuture<AiIntegrationSnapshot> {
