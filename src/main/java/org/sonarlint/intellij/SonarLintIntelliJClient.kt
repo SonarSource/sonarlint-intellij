@@ -1011,9 +1011,11 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         val project = findModule(configurationScopeId)?.project
             ?: BackendService.findProject(configurationScopeId) ?: return
         val notifications = get(project)
-        // The backend only sends languages it has not suggested yet, so keep those of the suggestion still shown
+        // The backend only sends languages it has not suggested yet, so keep those of the suggestion still shown,
+        // unless the user has enabled or dismissed them since
+        val enabled = LanguageEnablement.current()
         val pending = (notifications.pendingLanguageSuggestions() + languages)
-            .filterNot { getGlobalSettings().isLanguageSuggestionDismissed(it) }.toSet()
+            .filterNot { it in enabled || getGlobalSettings().isLanguageSuggestionDismissed(it) }.toSet()
         if (pending.isEmpty()) return
 
         notifications.notifyLanguageSuggestion(

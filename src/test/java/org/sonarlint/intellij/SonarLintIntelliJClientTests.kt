@@ -54,6 +54,7 @@ import org.sonarlint.intellij.ai.McpConfigurationCoordinator
 import org.sonarlint.intellij.config.global.ServerConnection
 import org.sonarlint.intellij.config.global.credentials.CredentialsService
 import org.sonarlint.intellij.core.BackendService
+import org.sonarlint.intellij.core.LanguageEnablement
 import org.sonarlint.intellij.finding.sca.DependencyRisksCache
 import org.sonarlint.intellij.finding.sca.aDependencyRiskDto
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
@@ -413,7 +414,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_open_enabled_languages_settings_from_the_file_suggestion() {
-        globalSettings.dismissedLanguageSuggestions = emptyList()
+        startWithoutLanguageSuggestions()
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.PYTHON), LanguageEnablementTrigger.FILE_OPENED)
 
         assertThat(projectNotifications).extracting("title", "content").containsExactly(
@@ -449,7 +450,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_close_the_language_suggestion_when_the_user_chooses() {
-        globalSettings.dismissedLanguageSuggestions = emptyList()
+        startWithoutLanguageSuggestions()
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.PYTHON), LanguageEnablementTrigger.FILE_OPENED)
         val enableNotification = projectNotifications.single()
 
@@ -472,7 +473,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_ask_to_enable_every_detected_language() {
-        globalSettings.dismissedLanguageSuggestions = emptyList()
+        startWithoutLanguageSuggestions()
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS, Language.PYTHON), LanguageEnablementTrigger.PROJECT_FILES)
 
         val first = projectNotifications.single()
@@ -496,7 +497,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_keep_the_languages_of_an_unanswered_suggestion_when_the_backend_suggests_another() {
-        globalSettings.dismissedLanguageSuggestions = emptyList()
+        startWithoutLanguageSuggestions()
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.PROJECT_FILES)
         val first = projectNotifications.single()
 
@@ -515,7 +516,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_not_suggest_again_the_languages_of_an_answered_suggestion() {
-        globalSettings.dismissedLanguageSuggestions = emptyList()
+        startWithoutLanguageSuggestions()
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.PROJECT_FILES)
         projectNotifications.single().expire()
 
@@ -523,6 +524,19 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
         assertThat(projectNotifications.single { !it.isExpired }.content)
             .isEqualTo("We detected the usage of Ruby. Would you like to enable this language for analysis?")
+    }
+
+    @Test
+    fun should_not_carry_over_a_suggested_language_enabled_meanwhile() {
+        startWithoutLanguageSuggestions()
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.PYTHON), LanguageEnablementTrigger.PROJECT_FILES)
+        // The user enables Python from the settings, outside the notification
+        LanguageEnablement.setEnabled(Language.PYTHON, true)
+
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.FILE_OPENED)
+
+        assertThat(projectNotifications.single { !it.isExpired }.content)
+            .isEqualTo("We detected the usage of JavaScript. Would you like to enable this language for analysis?")
     }
 
     @Test
@@ -788,6 +802,15 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
         // Wait for the background task to complete
         future.get(5, TimeUnit.SECONDS)
+    }
+
+    /**
+     * Light tests share the global settings, so an earlier test may have enabled or dismissed the suggested languages.
+     */
+    private fun startWithoutLanguageSuggestions() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+        globalSettings.isEnabledLanguagesCustomized = false
+        globalSettings.enabledLanguageNames = emptyList()
     }
 
     private fun performNotificationAction(notification: Notification, actionText: String) {
