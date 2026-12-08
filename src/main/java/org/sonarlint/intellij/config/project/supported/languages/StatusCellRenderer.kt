@@ -21,6 +21,7 @@ package org.sonarlint.intellij.config.project.supported.languages
 
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.UIUtil
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
@@ -28,47 +29,74 @@ import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
-import javax.swing.Icon
+import javax.swing.BoxLayout
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JTable
 import javax.swing.SwingConstants
 import javax.swing.table.TableCellRenderer
-import org.sonarlint.intellij.config.project.supported.languages.StatusCellRenderer.GreenDotIcon
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 
 private val COLOR_GREEN = JBColor(Color(34, 139, 34), Color(80, 200, 80))
-private val COLOR_BLUE = JBColor(Color(30, 100, 200), Color(100, 160, 255))
 private val COLOR_RED = JBColor(Color(180, 30, 30), Color(230, 80, 80))
+private val COLOR_GREY = JBColor(Color(120, 120, 120), Color(160, 160, 160))
+private val COLOR_YELLOW = JBColor(Color(153, 110, 0), Color(230, 180, 50))
 private val CELL_PADDING = JBUI.Borders.empty(0, 8)
-private val DOT_AREA_WIDTH = JBUI.scale(GreenDotIcon.SIZE + 4)
+private const val CHIP_SIZE = 8
+private const val CHIP_TEXT_GAP = 10
+
+internal fun statusColor(state: PluginStateDto): Color = when (state) {
+    PluginStateDto.ACTIVE -> COLOR_GREEN
+    PluginStateDto.FAILED -> COLOR_RED
+    PluginStateDto.DISABLED -> COLOR_GREY
+    else -> COLOR_YELLOW
+}
+
+internal fun pendingLanguageChangeColor(change: PendingLanguageChange): Color = when (change) {
+    PendingLanguageChange.WILL_ENABLE -> COLOR_GREEN
+    PendingLanguageChange.WILL_DISABLE -> COLOR_RED
+}
 
 class StatusCellRenderer : TableCellRenderer {
 
-    // Dot placeholder: fixed-width panel that shows the green dot for ACTIVE
-    private val dotPlaceholder = object : JPanel() {
-        var showDot = false
+    private val chip = object : JPanel() {
+        var color: Color = COLOR_GREY
         init {
             isOpaque = false
-            preferredSize = Dimension(DOT_AREA_WIDTH, 0)
+            preferredSize = Dimension(JBUI.scale(CHIP_SIZE) + JBUI.scale(CHIP_TEXT_GAP), 0)
         }
         override fun paintComponent(g: Graphics) {
-            if (showDot) GreenDotIcon.paintIcon(
-                this, g,
-                (width - GreenDotIcon.SIZE) / 2,
-                (height - GreenDotIcon.SIZE) / 2
-            )
+            val size = JBUI.scale(CHIP_SIZE)
+            val g2 = g.create() as Graphics2D
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g2.color = color
+            g2.fillOval(0, (height - size) / 2, size, size)
+            g2.dispose()
         }
     }
 
     private val textLabel = JLabel().apply {
         horizontalAlignment = SwingConstants.LEFT
+        alignmentY = Component.CENTER_ALIGNMENT
+    }
+
+    private val pendingLabel = JLabel().apply {
+        horizontalAlignment = SwingConstants.LEFT
+        alignmentY = Component.CENTER_ALIGNMENT
+        isVisible = false
+    }
+
+    private val textRow = JPanel().apply {
+        layout = BoxLayout(this, BoxLayout.X_AXIS)
+        isOpaque = false
+        add(textLabel)
+        add(pendingLabel)
     }
 
     private val cell = JPanel(BorderLayout()).apply {
         isOpaque = true
-        add(dotPlaceholder, BorderLayout.WEST)
-        add(textLabel, BorderLayout.CENTER)
+        add(chip, BorderLayout.WEST)
+        add(textRow, BorderLayout.CENTER)
     }
 
     override fun getTableCellRendererComponent(table: JTable, value: Any?, isSelected: Boolean, hasFocus: Boolean, row: Int, column: Int): Component {
@@ -79,37 +107,34 @@ class StatusCellRenderer : TableCellRenderer {
         textLabel.background = bg
         cell.border = CELL_PADDING
         textLabel.toolTipText = null
-        dotPlaceholder.showDot = false
+        chip.isVisible = false
+        pendingLabel.isVisible = false
+        pendingLabel.text = null
 
-        if (value is PluginStateDto) {
-            textLabel.text = value.label
-
-            textLabel.foreground = if (isSelected) fg else when (value) {
-                PluginStateDto.ACTIVE -> COLOR_GREEN
-                PluginStateDto.SYNCED -> COLOR_BLUE
-                PluginStateDto.FAILED -> COLOR_RED
-                else -> fg
+        val status = when (value) {
+            is LanguageStatusCell -> value
+            is PluginStateDto -> LanguageStatusCell(value)
+            else -> null
+        }
+        if (status != null) {
+            val color = when {
+                isSelected -> fg
+                status.muted -> UIUtil.getLabelDisabledForeground()
+                status.state == PluginStateDto.DISABLED -> fg
+                else -> statusColor(status.state)
             }
-
-            dotPlaceholder.showDot = value == PluginStateDto.ACTIVE
+            textLabel.text = status.label ?: status.state.label
+            textLabel.foreground = color
+            chip.color = color
+            chip.isVisible = true
+            status.pendingChange?.let { pending ->
+                pendingLabel.text = " ${pending.suffix}"
+                pendingLabel.foreground = if (isSelected) fg else pendingLanguageChangeColor(pending)
+                pendingLabel.isVisible = true
+            }
         }
 
         return cell
-    }
-
-    internal object GreenDotIcon : Icon {
-        const val SIZE = 8
-
-        override fun getIconWidth() = SIZE
-        override fun getIconHeight() = SIZE
-
-        override fun paintIcon(c: Component?, g: Graphics, x: Int, y: Int) {
-            val g2 = g.create() as Graphics2D
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g2.color = COLOR_GREEN
-            g2.fillOval(x, y, SIZE, SIZE)
-            g2.dispose()
-        }
     }
 
 }
