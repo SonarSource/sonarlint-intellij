@@ -42,6 +42,7 @@ import com.intellij.openapi.ui.TestDialogManager;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vcs.annotate.AnnotationsPreloader;
 import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.psi.PsiFile;
@@ -51,7 +52,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -89,7 +89,6 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
   private Disposable disposable;
   private BackendService realBackendService;
   protected static final Path storageRoot = Paths.get(PathManager.getSystemPath()).resolve("sonarlint").resolve("storage");
-  private final List<Path> createdTempDirs = new ArrayList<>();
   private final List<Notification> deliveredProjectNotifications = new CopyOnWriteArrayList<>();
 
   public @NotNull Disposable getApplicationLevelDisposable() {
@@ -137,6 +136,8 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
 
   @BeforeEach
   final void beforeEach() {
+    // Before the backend caches a base directory for this project.
+    analysisSourceRoot();
     disposable = Disposer.newDisposable(getTestRootDisposable(), "SonarLint light test scratch");
     getProject().getMessageBus().connect(disposable).subscribe(Notifications.TOPIC, new Notifications() {
       @Override
@@ -178,14 +179,6 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
 
   @AfterEach
   final void afterEach() {
-    createdTempDirs.forEach(dir -> {
-      try {
-        PathUtils.deleteDirectory(dir);
-      } catch (IOException e) {
-        e.printStackTrace();
-      }
-    });
-    createdTempDirs.clear();
     // Connections are removed before the next test, their saved credentials would stay
     var credentialsService = getService(CredentialsService.class);
     var connections = List.copyOf(getGlobalSettings().getServerConnections());
@@ -279,21 +272,26 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
     return file;
   }
 
-  protected PsiFile createTestPsiFile(String fileName, String text) {
-    if (createdTempDirs.isEmpty()) {
-      var tempDir = runFixtureIo(() -> Files.createTempDirectory("sonarlint-light-test-src"));
-      createdTempDirs.add(tempDir);
-      var virtualDir = runFixtureIo(() -> LocalFileSystem.getInstance().refreshAndFindFileByNioFile(tempDir));
-      WriteAction.runAndWait(() -> ModuleRootModificationUtil.updateModel(getModule(), model ->
-        model.addContentEntry(virtualDir).addSourceFolder(virtualDir, false)));
-    }
+  /**
+   * One real directory for every test in this JVM. The backend caches the first base directory per project,
+   * and deleting it makes later analysis open a path that no longer exists.
+   */
+  private static Path sharedAnalysisSourceRoot;
 
-    var file = createdTempDirs.get(0).resolve(fileName);
+  protected PsiFile createTestPsiFile(String fileName, String text) {
+    var tempDir = analysisSourceRoot();
+    var file = tempDir.resolve(fileName);
     var project = getProject();
     return runFixtureIo(() -> {
       Files.createDirectories(file.getParent());
-      Files.writeString(file, text);
       var fileSystem = LocalFileSystem.getInstance();
+      var existingFile = fileSystem.refreshAndFindFileByNioFile(file);
+      if (existingFile != null) {
+        // The shared source root keeps files from earlier tests. Writing through the VFS reloads their open documents.
+        WriteAction.runAndWait(() -> VfsUtil.saveText(existingFile, text));
+        return ReadAction.compute(() -> PsiManager.getInstance(project).findFile(existingFile));
+      }
+      Files.writeString(file, text);
       var virtualFile = fileSystem.refreshAndFindFileByNioFile(file);
       if (virtualFile == null) {
         var parent = Objects.requireNonNull(fileSystem.refreshAndFindFileByNioFile(file.getParent()));
@@ -303,6 +301,26 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
       var refreshedFile = Objects.requireNonNull(virtualFile, "Test file not found after refresh: " + file);
       return ReadAction.compute(() -> PsiManager.getInstance(project).findFile(refreshedFile));
     });
+  }
+
+  protected Path analysisSourceRoot() {
+    if (sharedAnalysisSourceRoot == null) {
+      sharedAnalysisSourceRoot = runFixtureIo(() -> Files.createTempDirectory("sonarlint-light-test-src"));
+    }
+    var sourceRoot = sharedAnalysisSourceRoot;
+    var virtualDir = runFixtureIo(() -> LocalFileSystem.getInstance().refreshAndFindFileByNioFile(sourceRoot));
+    WriteAction.runAndWait(() -> ModuleRootModificationUtil.updateModel(getModule(), model -> {
+      for (var entry : model.getContentEntries()) {
+        var file = entry.getFile();
+        if (file != null && sourceRoot.equals(Paths.get(file.getPath()))) {
+          return;
+        }
+      }
+      if (virtualDir != null) {
+        model.addContentEntry(virtualDir).addSourceFolder(virtualDir, false);
+      }
+    }));
+    return sourceRoot;
   }
 
   protected static <T> T runFixtureIo(Callable<T> task) {

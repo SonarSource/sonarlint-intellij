@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.entry;
 
 class SonarLintGlobalSettingsTests {
 
-  private static final int EXPECTED_NON_STATIC_FIELD_COUNT = 14;
+  private static final int EXPECTED_NON_STATIC_FIELD_COUNT = 16;
   private static final String RULE = "rule";
   private static final String RULE1 = "rule1";
   private static final String PARAM = "param";
@@ -163,6 +163,8 @@ class SonarLintGlobalSettingsTests {
     original.setFileExclusions(List.of("**/test/**"));
     original.setRules(List.of());
     original.setDefaultSortMode("SEVERITY");
+    original.setEnabledLanguagesCustomized(true);
+    original.setEnabledLanguageNames(List.of("JAVA", "PYTHON"));
 
     var copy = new SonarLintGlobalSettings(original);
 
@@ -178,6 +180,8 @@ class SonarLintGlobalSettingsTests {
     assertThat(copy.getRulesByKey()).isEqualTo(original.getRulesByKey());
     assertThat(copy.getDefaultSortMode()).isEqualTo(original.getDefaultSortMode());
     assertThat(copy.getDefaultFindingsScope()).isEqualTo(original.getDefaultFindingsScope());
+    assertThat(copy.isEnabledLanguagesCustomized()).isEqualTo(original.isEnabledLanguagesCustomized());
+    assertThat(copy.getEnabledLanguageNames()).isEqualTo(original.getEnabledLanguageNames());
   }
 
   @Test

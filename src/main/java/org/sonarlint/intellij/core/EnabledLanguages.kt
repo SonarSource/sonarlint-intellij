@@ -38,6 +38,10 @@ private const val JAVA_MODULE_ID = "com.intellij.modules.java"
 private const val GO_PLUGIN_ID = "org.jetbrains.plugins.go"
 private const val CLION_MODULE_ID = "com.intellij.modules.clion"
 private const val RIDER_MODULE_ID = "com.intellij.modules.rider"
+private const val PHP_PLUGIN_ID = "com.jetbrains.php"
+private const val PYTHON_MODULE_ID = "com.intellij.modules.python"
+private const val JAVASCRIPT_MODULE_ID = "com.intellij.modules.javascript"
+private const val RUBY_MODULE_ID = "com.intellij.modules.ruby"
 
 object EnabledLanguages {
     private val ENABLED_LANGUAGES_IN_STANDALONE_MODE_IN_IDEA: Set<Language> = EnumSet.of(
@@ -50,6 +54,7 @@ object EnabledLanguages {
         Language.PYTHON,
         Language.RUBY,
         Language.SECRETS,
+        Language.TEXT,
         Language.TS,
         Language.YAML,
         Language.CLOUDFORMATION,
@@ -83,15 +88,15 @@ object EnabledLanguages {
     }
 
     @JvmStatic
-    val enabledLanguagesInStandaloneMode: Set<Language>
+    val supportedLanguagesInStandaloneMode: Set<Language>
         get() {
             return when {
                 isClionEnabled() -> {
-                    EnumSet.of(Language.C, Language.CPP, Language.SECRETS, Language.PYTHON)
+                    EnumSet.of(Language.C, Language.CPP, Language.SECRETS, Language.TEXT, Language.PYTHON)
                 }
 
                 isIdeModuleEnabled(RIDER_MODULE_ID) -> {
-                    EnumSet.of(Language.CS, Language.SECRETS, Language.HTML, Language.CSS, Language.JS, Language.TS)
+                    EnumSet.of(Language.CS, Language.SECRETS, Language.TEXT, Language.HTML, Language.CSS, Language.JS, Language.TS)
                 }
 
                 else -> {
@@ -114,7 +119,7 @@ object EnabledLanguages {
     @JvmStatic
     val extraEnabledLanguagesInConnectedMode: Set<Language>
         get() {
-            val extraEnabledLanguages = EnumSet.of(Language.ANSIBLE, Language.TEXT, Language.GITHUBACTIONS, Language.SHELL, Language.AZUREPIPELINES)
+            val extraEnabledLanguages = EnumSet.of(Language.ANSIBLE, Language.GITHUBACTIONS, Language.SHELL, Language.AZUREPIPELINES)
 
             return when {
                 isIdeModuleEnabled(RIDER_MODULE_ID) -> {
@@ -183,6 +188,50 @@ object EnabledLanguages {
 
     private class EmbeddedPlugin(val pluginKey: String, val name: String, val jarFilePattern: String) {
         constructor(language: Language, name: String, jarFilePattern: String) : this(SonarLanguage.valueOf(language.name).plugin.key, name, jarFilePattern)
+    }
+
+    /**
+     * Languages enabled when the user has never chosen. The user can turn these off later.
+     */
+    @JvmStatic
+    fun defaultEnabledLanguages(): Set<Language> {
+        val enabled = EnumSet.noneOf(Language::class.java)
+        enabled.addAll(languagesEnabledByDefault())
+        enabled.retainAll(supportedLanguagesInStandaloneMode)
+        return enabled
+    }
+
+    /**
+     * Languages checked until the user chooses otherwise. Secrets and Text are included everywhere. Any other language
+     * is included when the IDE module that provides it is enabled.
+     */
+    private fun languagesEnabledByDefault(): Set<Language> {
+        val defaults = EnumSet.of(Language.SECRETS, Language.TEXT)
+        if (isClionEnabled()) {
+            defaults.add(Language.C)
+            defaults.add(Language.CPP)
+        }
+        if (isIdeModuleEnabled(RIDER_MODULE_ID)) {
+            defaults.add(Language.CS)
+        }
+        if (isIdeModuleEnabled(PHP_PLUGIN_ID)) {
+            defaults.add(Language.PHP)
+        }
+        if (isIdeModuleEnabled(PYTHON_MODULE_ID)) {
+            defaults.add(Language.PYTHON)
+        }
+        if (isIdeModuleEnabled(JAVASCRIPT_MODULE_ID)) {
+            defaults.add(Language.JS)
+            defaults.add(Language.TS)
+            defaults.add(Language.HTML)
+        }
+        if (isIdeModuleEnabled(RUBY_MODULE_ID)) {
+            defaults.add(Language.RUBY)
+        }
+        if (isIdeModuleEnabled(GO_PLUGIN_ID)) {
+            defaults.add(Language.GO)
+        }
+        return defaults
     }
 
     @JvmStatic

@@ -1071,7 +1071,13 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         return collectContributedExtraProperties(module, console, contributedConfigurations)
     }
 
-    override fun didChangePluginStatuses(configScopeId: String, pluginStatuses: List<PluginStatusDto>) {
+    override fun didChangePluginStatuses(configScopeId: String?, pluginStatuses: List<PluginStatusDto>) {
+        ApplicationManager.getApplication().messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC)
+            .pluginStatusesChanged(configScopeId, pluginStatuses)
+
+        if (configScopeId == null) {
+            return
+        }
         val project = findProject(configScopeId) ?: return
 
         val failedPluginNames = pluginStatuses
@@ -1094,7 +1100,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
             )
         }
 
-        project.messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC).pluginStatusesChanged()
+        project.messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC).pluginStatusesChanged(configScopeId, pluginStatuses)
     }
 
     override fun getFileExclusions(configurationScopeId: String): Set<String> {

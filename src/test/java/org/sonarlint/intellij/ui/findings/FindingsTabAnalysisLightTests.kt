@@ -23,12 +23,15 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.sonarlint.intellij.AbstractSonarLintUILightTests
+import org.sonarlint.intellij.enableLanguagesForAnalysis
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
 class FindingsTabAnalysisLightTests : AbstractSonarLintUILightTests() {
 
     @BeforeEach
     fun waitForReady() {
         waitUntilAnalysisReady()
+        enableLanguagesForAnalysis(project, module, setOf(Language.XML))
     }
 
     @Test

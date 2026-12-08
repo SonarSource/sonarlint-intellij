@@ -19,6 +19,7 @@
  */
 package org.sonarlint.intellij
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.guessModuleDir
 import com.intellij.openapi.project.guessProjectDir
 import java.nio.file.Paths
@@ -331,15 +332,29 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_publish_plugin_status_change_event() {
-        var notificationReceived = false
+        var notifications = 0
         val connection = project.messageBus.connect(testRootDisposable)
-        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener {
-            notificationReceived = true
+        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { _, _ ->
+            notifications++
         })
 
         client.didChangePluginStatuses(projectBackendId, emptyList())
 
-        assertThat(notificationReceived).isTrue()
+        assertThat(notifications).isEqualTo(1)
+    }
+
+    @Test
+    fun should_publish_a_standalone_plugin_status_once_for_the_settings_dialog() {
+        var notifications = 0
+        val connection = ApplicationManager.getApplication().messageBus.connect(testRootDisposable)
+        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { scopeId, _ ->
+            assertThat(scopeId).isNull()
+            notifications++
+        })
+
+        client.didChangePluginStatuses(null, emptyList())
+
+        assertThat(notifications).isEqualTo(1)
     }
 
     @Test
@@ -407,19 +422,19 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
-    fun should_find_project_basedir() {
-        val expectedBaseDir = Paths.get(project.guessProjectDir()!!.path)
-        val baseDir = client.getBaseDir(projectBackendId)
+    fun should_find_project_basedir_on_disk_when_the_ide_directory_is_not() {
+        assertThat(Paths.get(project.guessProjectDir()!!.path)).doesNotExist()
 
-        assertThat(baseDir).isEqualTo(expectedBaseDir)
+        // Windows can spell the temp directory with a short name, so compare real paths.
+        assertThat(client.getBaseDir(projectBackendId).toRealPath()).isEqualTo(analysisSourceRoot().toRealPath())
     }
 
     @Test
-    fun should_find_module_basedir() {
-        val expectedBaseDir = Paths.get(module.guessModuleDir()!!.path)
-        val baseDir = client.getBaseDir(BackendService.moduleId(module))
+    fun should_find_module_basedir_on_disk_when_the_ide_directory_is_not() {
+        assertThat(Paths.get(module.guessModuleDir()!!.path)).doesNotExist()
 
-        assertThat(baseDir).isEqualTo(expectedBaseDir)
+        // Windows can spell the temp directory with a short name, so compare real paths.
+        assertThat(client.getBaseDir(BackendService.moduleId(module)).toRealPath()).isEqualTo(analysisSourceRoot().toRealPath())
     }
 
     @Test

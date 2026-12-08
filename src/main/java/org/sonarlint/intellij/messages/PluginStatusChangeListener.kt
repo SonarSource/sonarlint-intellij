@@ -20,14 +20,24 @@
 package org.sonarlint.intellij.messages
 
 import com.intellij.util.messages.Topic
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
+/**
+ * Published only on the bus that sends it. The application bus would otherwise rebroadcast onto every project bus,
+ * and a second publish on the project bus would deliver the same event twice.
+ * Standalone updates use a null scope on the application bus, which is what the settings dialog listens to.
+ */
 val PLUGIN_STATUS_CHANGE_TOPIC = Topic.create(
     "Plugin status change events",
-    PluginStatusChangeListener::class.java
+    PluginStatusChangeListener::class.java,
+    Topic.BroadcastDirection.NONE,
 )
 
 fun interface PluginStatusChangeListener {
 
-    fun pluginStatusesChanged()
+    /**
+     * @param configScopeId null is the standalone snapshot. Global settings listen for that, because they are not a project scope.
+     */
+    fun pluginStatusesChanged(configScopeId: String?, pluginStatuses: List<PluginStatusDto>)
 
 }
