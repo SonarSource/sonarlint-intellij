@@ -6,6 +6,9 @@ sonarqube-cli = "1.11.0.16877"
 sonar-java = "9.0.0.60184"
 sonar-java-symbolic = "8.16.4.1912"
 sonar-omnisharp = "1.51.0.102263"
+# Not bundled: served to SLOOP by the fake binaries server in tests. Must match the plugin versions of the SonarLint Core build.
+sonar-iac = "2.28.0.24820"
+sonar-text = "2.56.0.14025"
 
 sonarqube = "7.6.0.18749"
 orchestrator = "6.4.4.4797"
@@ -39,6 +42,8 @@ sonarlint-rpc-impl = { module = "org.sonarsource.sonarlint.core:sonarlint-rpc-im
 
 sonar-java = { module = "org.sonarsource.java:sonar-java-plugin", version.ref = "sonar-java" }
 sonar-omnisharp = { module = "org.sonarsource.sonarlint.omnisharp:sonarlint-omnisharp-plugin", version.ref = "sonar-omnisharp" }
+sonar-iac = { module = "org.sonarsource.iac:sonar-iac-plugin", version.ref = "sonar-iac" }
+sonar-text = { module = "org.sonarsource.text:sonar-text-plugin", version.ref = "sonar-text" }
 
 commons-langs3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons-lang3" }
 commons-text = { module = "org.apache.commons:commons-text", version.ref = "commons-text" }

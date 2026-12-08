@@ -1,10 +1,14 @@
 
 import com.jetbrains.plugin.blockmap.core.BlockMap
+import com.sun.net.httpserver.HttpServer
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
@@ -75,6 +79,8 @@ configurations {
     }
     register("sloop")
     register("sonarqubeCli")
+    // Analyzers SLOOP downloads on demand, served in tests from a fake binaries.sonarsource.com
+    register("fakeBinaries") { isTransitive = false }
 }
 
 java {
@@ -120,6 +126,8 @@ dependencies {
     testImplementation(testFixtures(project("test-common")))
     testRuntimeOnly(libs.junit.launcher)
     "sqplugins"(libs.bundles.sonar.analyzers)
+    "fakeBinaries"(libs.sonar.iac)
+    "fakeBinaries"(libs.sonar.text)
     "sloop"("org.sonarsource.sonarlint.core:sonarlint-backend-cli:${libs.versions.sonarlint.core.get()}:no-arch@zip")
     "sonarqubeCli"("org.sonarsource.cli:sonarqube-cli:${libs.versions.sonarqube.cli.get()}:$sonarQubeCliPlatform")
 }
@@ -312,8 +320,30 @@ tasks {
         //systemProperty("sonarlint.internal.sonarcloud.url", "https://sonarcloud.io/")
     }
 
+    val fakeBinariesServer = gradle.sharedServices.registerIfAbsent("fakeBinariesServer", FakeBinariesServer::class) {
+        parameters.root.set(layout.buildDirectory.dir("fake-binaries"))
+    }
+
+    val prepareFakeBinaries by registering(Sync::class) {
+        // Same layout as binaries.sonarsource.com, so the URLs SLOOP builds from its catalog resolve
+        from(configurations["fakeBinaries"]) {
+            eachFile { path = "Distribution/${name.substringBeforeLast('-')}/$name" }
+        }
+        includeEmptyDirs = false
+        into(layout.buildDirectory.dir("fake-binaries"))
+    }
+
     test {
         useJUnitPlatform()
+        // SLOOP downloads the analyzers that are not bundled. Point it at a local server instead of binaries.sonarsource.com:
+        // the server serves the prepared directory, and analyzers missing from it fail to download.
+        inputs.files(prepareFakeBinaries)
+        usesService(fakeBinariesServer)
+        doFirst {
+            val url = fakeBinariesServer.get().url
+            val jvmOpts = (environment["SONARLINT_JVM_OPTS"]?.toString() ?: System.getenv("SONARLINT_JVM_OPTS"))?.takeIf { it.isNotBlank() }
+            environment("SONARLINT_JVM_OPTS", listOfNotNull(jvmOpts, "-Dsonarlint.ondemand.url=$url").joinToString(" "))
+        }
         javaLauncher.set(
             project.the<JavaToolchainService>().launcherFor {
                 languageVersion.set(JavaLanguageVersion.of(21))
@@ -503,4 +533,41 @@ signing {
     val signingPassword = project.findProperty("signingPassword") as? String
     useInMemoryPgpKeys(signingKeyId, signingKey, signingPassword)
     sign(configurations.archives.get())
+}
+
+/**
+ * Stands in for binaries.sonarsource.com while the tests run, so SLOOP downloads the analyzers that are not bundled from
+ * the directory `prepareFakeBinaries` fills instead of from the internet. SLOOP verifies each download against the
+ * signature it ships, so that directory holds the real analyzer JARs. A missing file answers 404 and the download fails.
+ * It starts when the first task using it runs and stops at the end of the build, even when tests fail.
+ */
+abstract class FakeBinariesServer : BuildService<FakeBinariesServer.Params>, AutoCloseable {
+    interface Params : BuildServiceParameters {
+        val root: DirectoryProperty
+    }
+
+    private val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        val root = parameters.root.get().asFile.toPath().toAbsolutePath().normalize()
+        createContext("/") { exchange ->
+            try {
+                val file = root.resolve(exchange.requestURI.path.removePrefix("/")).normalize()
+                if (exchange.requestMethod != "GET" || !file.startsWith(root) || !Files.isRegularFile(file)) {
+                    exchange.sendResponseHeaders(404, -1)
+                } else {
+                    exchange.sendResponseHeaders(200, Files.size(file))
+                    exchange.responseBody.use { body -> Files.copy(file, body) }
+                }
+            } finally {
+                exchange.close()
+            }
+        }
+        start()
+    }
+
+    val url: String
+        get() = "http://127.0.0.1:${server.address.port}"
+
+    override fun close() {
+        server.stop(0)
+    }
 }

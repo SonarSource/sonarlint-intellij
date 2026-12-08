@@ -115,6 +115,46 @@ class StandaloneIdeaLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
+    fun should_analyze_ansible() {
+        // The IaC analyzer is no longer bundled: SLOOP downloads it, here from the fake binaries server.
+        enableLanguagesForAnalysis(project, module, setOf(Language.KUBERNETES))
+        // Same finding as UI IT (`DuplicatedEnvsChart` / automount). Helm does not resolve in light tests;
+        // use plain Kubernetes YAML materialized on disk (as IT would after template rendering).
+        val yaml = openGeneratedFile(
+            "memory_limit_pod2-evaluated.yml",
+            """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: example
+              namespace: with-global-limit2
+            spec:
+              automountServiceAccountToken: true
+              containers:
+                - name: memory-limit
+                  image: nginx:1.2.3
+                  resources:
+                    limits:
+                      memory: 1G
+                      cpu: 600m
+                    request:
+                      memory: 512Mi
+                      cpu: 200m
+            """.trimIndent() + "\n",
+        )
+        analyzeCurrentFileViaFindingsToolbar(yaml)
+
+        awaitUntilAsserted(timeoutSeconds = 60) {
+            val issues = mainToolWindow.findings.issues
+            assertThat(issues.map { it.message })
+                .anyMatch {
+                    it.contains("Bind this resource's automounted service account to RBAC or disable automounting.")
+                }
+            assertThat(trafficLightPageFor(yaml).issueCountLabelText).isEqualTo(issues.size.toString())
+        }
+    }
+
+    @Test
     fun should_not_auto_open_walkthrough_when_run_once_flags_are_set() {
         assertThat(shouldAutoOpenWalkthrough(propertiesHasRunOnce = false, globalHasRunOnce = false)).isTrue()
         assertThat(shouldAutoOpenWalkthrough(propertiesHasRunOnce = true, globalHasRunOnce = false)).isFalse()
