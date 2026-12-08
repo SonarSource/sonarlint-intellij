@@ -34,7 +34,7 @@ class SmokeIdeaTests : BaseUiTest() {
 
     @Test
     fun should_find_issue_in_java_file() = uiTest {
-        enableJavaBeforeAnalysis()
+        waitForJavaAnalyzer()
         openExistingProject("sli-java-issues")
         openFile("src/main/java/foo/Foo.java", "Foo.java")
         verifyCurrentFileTabContainsMessages(
@@ -44,11 +44,9 @@ class SmokeIdeaTests : BaseUiTest() {
     }
 
     /**
-     * Java is not a default standalone language. Enable it through the production API before the project
-     * starts the backend, then wait until that analyzer is loaded.
+     * Java is enabled by default in IntelliJ IDEA. Wait until its analyzer is loaded before the test opens a Java file.
      */
-    private fun enableJavaBeforeAnalysis() {
-        remoteRobot.runJs(ENABLE_JAVA)
+    private fun waitForJavaAnalyzer() {
         val deadline = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < deadline) {
             if (remoteRobot.callJs<String>(JAVA_ANALYZER_STATE) == "active") {
@@ -63,16 +61,6 @@ class SmokeIdeaTests : BaseUiTest() {
         private const val PLUGIN_LOADER = """
             var plugin = com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("org.sonarlint.idea"));
             var loader = plugin.getPluginClassLoader();
-        """
-
-        private val ENABLE_JAVA = """
-            $PLUGIN_LOADER
-            var languageClass = loader.loadClass("org.sonarsource.sonarlint.core.rpc.protocol.common.Language");
-            var enablementClass = loader.loadClass("org.sonarlint.intellij.core.LanguageEnablement");
-            var enablement = enablementClass.getField("INSTANCE").get(null);
-            // Rhino wraps Java strings and numbers, so look the method up by signature instead of comparing names.
-            enablementClass.getMethod("setEnabled", languageClass, java.lang.Boolean.TYPE)
-                .invoke(enablement, java.lang.Enum.valueOf(languageClass, "JAVA"), true);
         """
 
         private val JAVA_ANALYZER_STATE = """
