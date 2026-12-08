@@ -66,8 +66,8 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
-private val BACKGROUND_COLOR = JBColor(Color(49, 52, 56), Color(49, 52, 56))
-private val BORDER_COLOR = JBColor(Color(69, 73, 78), Color(69, 73, 78))
+private val BACKGROUND_COLOR = JBColor(Color(242, 243, 245), Color(49, 52, 56))
+private val BORDER_COLOR = JBColor(Color(210, 212, 216), Color(69, 73, 78))
 private val LOG = Logger.getInstance(EnabledLanguagesPanel::class.java)
 private const val STANDALONE_DISCLAIMER =
     "These settings apply only in standalone mode, when not connected to SonarQube Server or Cloud."
@@ -241,8 +241,12 @@ class EnabledLanguagesPanel(
     override fun load(settings: SonarLintGlobalSettings) {
         baseline = effectiveEnabledLanguages(settings)
         selectedAtBuild = baseline
-        tableModel = EnabledLanguagesTableModel(emptyList(), baseline, selectedAtBuild, EnabledLanguages.supportedLanguagesInStandaloneMode)
+        // Keep the rows already shown until the fetch refreshes them, so the tab is not empty after Apply or a failed fetch
+        tableModel = EnabledLanguagesTableModel(
+            tableModel.currentStatuses(), baseline, selectedAtBuild, EnabledLanguages.supportedLanguagesInStandaloneMode
+        )
         table.model = tableModel
+        applyColumnRenderers()
         loaded = true
         fetchAndRefreshStatuses()
     }

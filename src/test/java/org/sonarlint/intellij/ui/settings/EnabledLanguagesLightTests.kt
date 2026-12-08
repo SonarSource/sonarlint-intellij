@@ -34,10 +34,17 @@ import org.sonarlint.intellij.config.project.supported.languages.pendingLanguage
 import org.sonarlint.intellij.config.project.supported.languages.statusColor
 import org.sonarlint.intellij.ui.page.settings.global.EnabledLanguagesTabPage
 import org.sonarlint.intellij.ui.page.settings.global.SonarLintGlobalSettingsPage
+import org.mockito.kotlin.doNothing
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.spy
+import org.mockito.kotlin.whenever
+import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesResponse
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -367,12 +374,27 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         val languages = settings.enabledLanguagesTab
         val names = languages.rows.map { it.name }
 
+        val realBackend = getService(BackendService::class.java)
+        val fetched = realBackend.getStandalonePluginStatuses().get(30, TimeUnit.SECONDS)
+        assertThat(fetched.pluginStatuses.single { it.language == Language.SECRETS }.state).isNotEqualTo(PluginStateDto.FAILED)
+        // Hold the reload fetch back so that it completes only after the push
+        val heldFetch = CompletableFuture<GetPluginStatusesResponse>()
+        val backend = spy(realBackend)
+        // The spy shares the real backend. Disposing it with the test would shut that backend down for later tests.
+        doNothing().whenever(backend).dispose()
+        doReturn(heldFetch).whenever(backend).getStandalonePluginStatuses()
+        replaceApplicationService(BackendService::class.java, backend)
+
         whileSettingsDialogIsOpen {
             settings.reload()
             publishFromBackend(names.map { name ->
                 val state = if (name == "Secrets") PluginStateDto.FAILED else PluginStateDto.ACTIVE
                 status(languageNamed(name), name, state, ArtifactSourceDto.EMBEDDED)
             })
+            awaitUntilAsserted {
+                assertThat(languages.row("Secrets").status).isEqualTo("Failed")
+            }
+            heldFetch.complete(fetched)
 
             awaitUntilAsserted {
                 assertThat(languages.row("Secrets").status).isEqualTo("Failed")
