@@ -115,41 +115,6 @@ class StandaloneIdeaLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
-    fun should_analyze_ansible() {
-        // Same finding as UI IT (`DuplicatedEnvsChart` / automount). Helm does not resolve in light tests;
-        // use plain Kubernetes YAML materialized on disk (as IT would after template rendering).
-        val yaml = openGeneratedFile(
-            "memory_limit_pod2-evaluated.yml",
-            """
-            apiVersion: v1
-            kind: Pod
-            metadata:
-              name: example
-              namespace: with-global-limit2
-            spec:
-              automountServiceAccountToken: true
-              containers:
-                - name: memory-limit
-                  image: nginx:1.2.3
-                  resources:
-                    limits:
-                      memory: 1G
-                      cpu: 600m
-                    request:
-                      memory: 512Mi
-                      cpu: 200m
-            """.trimIndent() + "\n",
-        )
-        analyzeCurrentFileViaFindingsToolbar(yaml)
-
-        // The IaC analyzer that reports this Kubernetes finding is no longer bundled.
-        awaitUntilAsserted(timeoutSeconds = 60) {
-            assertThat(mainToolWindow.findings.issues).isEmpty()
-            assertThat(mainToolWindow.findings.emptyStateText).isIn(NO_FINDINGS_EMPTY_STATES)
-        }
-    }
-
-    @Test
     fun should_not_auto_open_walkthrough_when_run_once_flags_are_set() {
         assertThat(shouldAutoOpenWalkthrough(propertiesHasRunOnce = false, globalHasRunOnce = false)).isTrue()
         assertThat(shouldAutoOpenWalkthrough(propertiesHasRunOnce = true, globalHasRunOnce = false)).isFalse()
