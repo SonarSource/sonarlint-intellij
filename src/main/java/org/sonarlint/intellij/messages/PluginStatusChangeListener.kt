@@ -96,6 +96,15 @@ internal class PluginStatusFetchTracker {
     }
 
     /**
+     * Forgets a fetch that failed, so that its notification buffer does not linger.
+     */
+    fun failed(fetchGeneration: Int) {
+        notifiedDuringFetch.remove(fetchGeneration)
+    }
+
+    internal fun inFlightFetches() = notifiedDuringFetch.size
+
+    /**
      * @return the statuses to show, or null when a newer fetch has already been shown
      */
     fun fetched(fetchGeneration: Int, statuses: List<PluginStatusDto>): List<PluginStatusDto>? {

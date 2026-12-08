@@ -214,6 +214,7 @@ class SupportedLanguagesPanel(
                 }
             }
             .exceptionally { error ->
+                onPluginStatusUiThread { statusFetches.failed(generation) }
                 SonarLintConsole.get(project).error("Failed to fetch plugin statuses", error)
                 null
             }

@@ -53,6 +53,7 @@ class PluginStatusFetchTrackerTests {
 
     @Test
     fun should_ignore_notifications_received_before_the_fetch_started() {
+        val earlier = tracker.startFetch()
         tracker.notified(listOf(status(Language.JAVA, PluginStateDto.DOWNLOADING)))
         val generation = tracker.startFetch()
 
@@ -87,6 +88,15 @@ class PluginStatusFetchTrackerTests {
 
         assertThat(shownFirst.describe()).containsExactly("JAVA=DOWNLOADING", "PYTHON=FAILED")
         assertThat(shownNext.describe()).containsExactly("JAVA=ACTIVE", "PYTHON=FAILED")
+    }
+
+    @Test
+    fun should_forget_a_failed_fetch() {
+        val failed = tracker.startFetch()
+        tracker.notified(listOf(status(Language.JAVA, PluginStateDto.DOWNLOADING)))
+        tracker.failed(failed)
+
+        assertThat(tracker.inFlightFetches()).isZero()
     }
 
     private fun List<PluginStatusDto>?.describe() = orEmpty().map { "${it.language}=${it.state}" }
