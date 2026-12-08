@@ -42,6 +42,18 @@ class SonarLintGlobalSettingsPage internal constructor(
             GlobalSettingsTabPage(root.selectedTabContent())
         }
 
+    val tabTitles: List<String>
+        get() = readOnEdt {
+            val tabs = root.findTabbedPane()
+            (0 until tabs.tabCount).map { tabs.getTitleAt(it) }
+        }
+
+    val enabledLanguagesTab: EnabledLanguagesTabPage
+        get() = readOnEdt {
+            root.findTabbedPane().selectTab(TAB_ENABLED_LANGUAGES)
+            EnabledLanguagesTabPage(root.selectedTabContent())
+        }
+
     val fileExclusionsTab: GlobalFileExclusionsTabPage
         get() = readOnEdt {
             root.findTabbedPane().selectTab(TAB_FILE_EXCLUSIONS)
@@ -64,6 +76,11 @@ class SonarLintGlobalSettingsPage internal constructor(
     val isModified: Boolean
         get() = readOnEdt { configurable.isModified }
 
+    /** Reloads the panels the way the Settings dialog does after Apply. */
+    fun reload() {
+        readOnEdt { configurable.reset() }
+    }
+
     /** Persists changes the same way as OK/Apply on the Settings dialog for this configurable. */
     fun save() {
         readOnEdt {
@@ -79,6 +96,7 @@ class SonarLintGlobalSettingsPage internal constructor(
 
     companion object {
         private const val TAB_SETTINGS = "Settings"
+        private const val TAB_ENABLED_LANGUAGES = "Enabled Languages"
         private const val TAB_FILE_EXCLUSIONS = "File Exclusions"
         private const val TAB_RULES = "Rules"
         private const val TAB_ABOUT = "About"
