@@ -22,6 +22,7 @@ package org.sonarlint.intellij.config.project
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.sonarlint.intellij.config.project.supported.languages.SupportedLanguagesTableModel
+import org.sonarlint.intellij.config.project.supported.languages.statusColor
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
@@ -103,5 +104,11 @@ class SupportedLanguagesPanelTests {
         assertThat(model.getRow(0)).isEqualTo(row)
     }
 
+    @Test
+    fun `synced analyzers are not shown in the in-progress colour`() {
+        assertThat(statusColor(PluginStateDto.SYNCED))
+            .isNotEqualTo(statusColor(PluginStateDto.DOWNLOADING))
+            .isNotEqualTo(statusColor(PluginStateDto.FAILED))
+            .isNotEqualTo(statusColor(PluginStateDto.DISABLED))
+    }
 }
-

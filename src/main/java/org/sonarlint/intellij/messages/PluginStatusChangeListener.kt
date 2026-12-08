@@ -69,3 +69,43 @@ internal fun mergePluginStatuses(current: List<PluginStatusDto>, updates: List<P
     val shown = merged.mapNotNull { it.language }.toSet()
     return merged + updates.filter { it.language != null && it.language !in shown }
 }
+
+/**
+ * Combines a fetched list of plugin statuses with the notifications received while that fetch was in flight. A
+ * notification may carry only some languages, so it overrides the fetched rows of those languages only.
+ * Fetches may overlap: a fetch is shown unless a newer one has already been shown.
+ * Not thread-safe: call it from the UI thread.
+ */
+internal class PluginStatusFetchTracker {
+    private var lastStarted = 0
+    private var lastShown = 0
+    /** Notifications received since each in-flight fetch started, by fetch generation */
+    private val notifiedDuringFetch = sortedMapOf<Int, List<PluginStatusDto>>()
+
+    /**
+     * @return the generation to pass to [fetched] when this fetch completes
+     */
+    fun startFetch(): Int {
+        val generation = ++lastStarted
+        notifiedDuringFetch[generation] = emptyList()
+        return generation
+    }
+
+    fun notified(statuses: List<PluginStatusDto>) {
+        notifiedDuringFetch.replaceAll { _, notified -> mergePluginStatuses(notified, statuses) }
+    }
+
+    /**
+     * @return the statuses to show, or null when a newer fetch has already been shown
+     */
+    fun fetched(fetchGeneration: Int, statuses: List<PluginStatusDto>): List<PluginStatusDto>? {
+        val notified = notifiedDuringFetch[fetchGeneration].orEmpty()
+        // This fetch and every older one are no longer in flight
+        notifiedDuringFetch.headMap(fetchGeneration + 1).clear()
+        if (fetchGeneration < lastShown) {
+            return null
+        }
+        lastShown = fetchGeneration
+        return mergePluginStatuses(statuses, notified)
+    }
+}

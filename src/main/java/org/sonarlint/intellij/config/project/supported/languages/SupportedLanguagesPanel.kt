@@ -48,6 +48,7 @@ import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.documentation.SonarLintDocumentation
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
 import org.sonarlint.intellij.messages.PluginStatusChangeListener
+import org.sonarlint.intellij.messages.PluginStatusFetchTracker
 import org.sonarlint.intellij.messages.mergePluginStatuses
 import org.sonarlint.intellij.messages.onPluginStatusUiThread
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry
@@ -67,7 +68,7 @@ class SupportedLanguagesPanel(
     private val table = JBTable()
     private var tableModel = SupportedLanguagesTableModel(emptyList())
     private var disposed = false
-    private var statusGeneration = 0
+    private val statusFetches = PluginStatusFetchTracker()
     private val statusChanges: MessageBusConnection = project.messageBus.connect()
     private val extendedLangLabel = JBLabel("<html><u>extended language support</u></html>").apply {
         foreground = UIUtil.getLabelForeground()
@@ -191,7 +192,7 @@ class SupportedLanguagesPanel(
     }
 
     private fun fetchAndRefreshStatuses() {
-        val generation = ++statusGeneration
+        val generation = statusFetches.startFetch()
         getService(BackendService::class.java).getPluginStatuses(project)
             .thenAccept { response ->
                 val premiumLanguages = response.pluginStatuses
@@ -209,12 +210,7 @@ class SupportedLanguagesPanel(
                     if (premiumLanguages.isNotEmpty()) {
                         extendedLangLabel.toolTipText = premiumLanguages
                     }
-                    val statuses = if (generation == statusGeneration) {
-                        filteredStatuses
-                    } else {
-                        mergePluginStatuses(filteredStatuses, tableModel.currentStatuses())
-                    }
-                    showStatuses(statuses)
+                    statusFetches.fetched(generation, filteredStatuses)?.let { showStatuses(it) }
                 }
             }
             .exceptionally { error ->
@@ -231,7 +227,7 @@ class SupportedLanguagesPanel(
             if (disposed || project.isDisposed) {
                 return@onPluginStatusUiThread
             }
-            statusGeneration++
+            statusFetches.notified(pluginStatuses)
             showStatuses(mergePluginStatuses(tableModel.currentStatuses(), pluginStatuses))
         }
     }

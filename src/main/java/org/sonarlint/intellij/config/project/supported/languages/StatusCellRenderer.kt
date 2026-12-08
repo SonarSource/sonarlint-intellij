@@ -38,6 +38,7 @@ import javax.swing.table.TableCellRenderer
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 
 private val COLOR_GREEN = JBColor(Color(34, 139, 34), Color(80, 200, 80))
+private val COLOR_BLUE = JBColor(Color(30, 100, 200), Color(100, 160, 255))
 private val COLOR_RED = JBColor(Color(180, 30, 30), Color(230, 80, 80))
 private val COLOR_GREY = JBColor(Color(120, 120, 120), Color(160, 160, 160))
 private val COLOR_YELLOW = JBColor(Color(153, 110, 0), Color(230, 180, 50))
@@ -47,6 +48,8 @@ private const val CHIP_TEXT_GAP = 10
 
 internal fun statusColor(state: PluginStateDto): Color = when (state) {
     PluginStateDto.ACTIVE -> COLOR_GREEN
+    // Synced from the server and ready to use, so it must not look in progress.
+    PluginStateDto.SYNCED -> COLOR_BLUE
     PluginStateDto.FAILED -> COLOR_RED
     PluginStateDto.DISABLED -> COLOR_GREY
     else -> COLOR_YELLOW
