@@ -19,10 +19,14 @@
  */
 package org.sonarlint.intellij.config.global;
 
+import com.intellij.util.xmlb.XmlSerializer;
 import java.lang.reflect.Modifier;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import org.jdom.Element;
 import org.junit.jupiter.api.Test;
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
@@ -51,6 +55,44 @@ class SonarLintGlobalSettingsTests {
 
     settings.setNodejsPath("path/to/node");
     assertThat(settings.getNodejsPath()).isEqualTo("path/to/node");
+  }
+
+  @Test
+  void should_persist_the_enabled_languages_only_by_name() {
+    var settings = new SonarLintGlobalSettings();
+    settings.setEnabledLanguages(EnumSet.of(Language.JAVA, Language.PYTHON));
+
+    var element = XmlSerializer.serialize(settings);
+
+    var optionNames = element.getChildren("option").stream().map(option -> option.getAttributeValue("name")).toList();
+    assertThat(optionNames).contains("enabledLanguageNames").doesNotContain("enabledLanguages");
+    var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
+    assertThat(loaded.isEnabledLanguagesCustomized()).isTrue();
+    assertThat(loaded.getEnabledLanguages()).containsExactlyInAnyOrder(Language.JAVA, Language.PYTHON);
+  }
+
+  @Test
+  void should_keep_the_default_languages_when_loading_settings_never_customized() {
+    var element = XmlSerializer.serialize(new SonarLintGlobalSettings());
+
+    var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
+
+    assertThat(loaded.isEnabledLanguagesCustomized()).isFalse();
+  }
+
+  @Test
+  void should_ignore_a_saved_language_that_no_longer_exists() {
+    var element = XmlSerializer.serialize(new SonarLintGlobalSettings());
+    var names = new Element("option").setAttribute("name", "enabledLanguageNames")
+      .addContent(new Element("list")
+        .addContent(new Element("option").setAttribute("value", "JAVA"))
+        .addContent(new Element("option").setAttribute("value", "REMOVED_LANGUAGE")));
+    element.removeChildren("option");
+    element.addContent(names);
+
+    var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
+
+    assertThat(loaded.getEnabledLanguages()).containsExactly(Language.JAVA);
   }
 
   @Test

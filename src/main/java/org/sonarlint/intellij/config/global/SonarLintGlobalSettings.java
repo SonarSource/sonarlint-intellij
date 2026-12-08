@@ -301,6 +301,11 @@ public final class SonarLintGlobalSettings {
     return enabled;
   }
 
+  /**
+   * Typed view of {@link #getEnabledLanguageNames()}. Transient so that only the names are persisted: a typed set would
+   * be saved a second time and its setter, called on load, would mark the selection as customized.
+   */
+  @Transient
   public Set<Language> getEnabledLanguages() {
     return toLanguages(enabledLanguageNames);
   }

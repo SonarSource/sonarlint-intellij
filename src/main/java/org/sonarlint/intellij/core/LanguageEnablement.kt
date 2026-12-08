@@ -48,8 +48,13 @@ object LanguageEnablement {
         return selected.intersect(EnabledLanguages.supportedLanguagesInStandaloneMode)
     }
 
+    /**
+     * Keeps only the languages that standalone mode supports in this IDE, so that the saved selection and the live
+     * selection sent to SLCORE match what SLCORE receives at the next startup.
+     */
     private fun persist(languages: Set<Language>) {
-        getGlobalSettings().enabledLanguages = languages
-        getService(BackendService::class.java).setEnabledLanguages(languages)
+        val supported = languages.intersect(EnabledLanguages.supportedLanguagesInStandaloneMode)
+        getGlobalSettings().enabledLanguages = supported
+        getService(BackendService::class.java).setEnabledLanguages(supported)
     }
 }

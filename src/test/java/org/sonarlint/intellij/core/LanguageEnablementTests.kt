@@ -78,4 +78,13 @@ class LanguageEnablementTests : AbstractSonarLintLightTests() {
 
         assertThat(LanguageEnablement.current()).containsExactly(Language.SECRETS)
     }
+
+    @Test
+    fun should_not_save_a_language_that_standalone_mode_does_not_support() {
+        globalSettings.enabledLanguages = setOf(Language.SECRETS)
+
+        LanguageEnablement.setEnabled(Language.COBOL, true)
+
+        assertThat(globalSettings.enabledLanguages).containsExactly(Language.SECRETS)
+    }
 }
