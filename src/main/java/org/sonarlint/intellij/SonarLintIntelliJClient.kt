@@ -1008,13 +1008,16 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun suggestEnablingLanguages(configurationScopeId: String, languages: Set<Language>, trigger: LanguageEnablementTrigger) {
-        val pending = languages.filterNot { getGlobalSettings().isLanguageSuggestionDismissed(it) }.toSet()
-        if (pending.isEmpty()) return
-
         val project = findModule(configurationScopeId)?.project
             ?: BackendService.findProject(configurationScopeId) ?: return
+        val notifications = get(project)
+        // The backend only sends languages it has not suggested yet, so keep those of the suggestion still shown
+        val pending = (notifications.pendingLanguageSuggestions() + languages)
+            .filterNot { getGlobalSettings().isLanguageSuggestionDismissed(it) }.toSet()
+        if (pending.isEmpty()) return
 
-        get(project).notifyLanguageSuggestion(
+        notifications.notifyLanguageSuggestion(
+            pending,
             languageEnablementTitle(pending),
             languageEnablementSuggestion(pending),
             NotificationAction.createSimpleExpiring("Enable") {

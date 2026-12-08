@@ -50,6 +50,7 @@ import org.sonarlint.intellij.ui.icons.SonarLintIcons
 import org.sonarlint.intellij.util.GlobalLogOutput
 import org.sonarsource.sonarlint.core.client.utils.ClientLogOutput
 import org.sonarsource.sonarlint.core.rpc.protocol.client.smartnotification.ShowSmartNotificationParams
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
 
 @Service(Service.Level.PROJECT)
@@ -98,6 +99,7 @@ class SonarLintProjectNotifications(private val myProject: Project) {
     private var storageErrorNotificationShown = AtomicBoolean(false)
     private var lastBindingSuggestion: Notification? = null
     private var lastLanguageSuggestion: Notification? = null
+    private var lastSuggestedLanguages: Set<Language> = emptySet()
     private var currentOpenFindingNotification: Notification? = null
 
     fun reset() {
@@ -329,8 +331,16 @@ class SonarLintProjectNotifications(private val myProject: Project) {
         }
     }
 
-    fun notifyLanguageSuggestion(title: String, message: String, vararg actions: AnAction) {
+    /**
+     * Languages listed by the language suggestion that is still shown. The backend suggests each language once per
+     * session, so a newer suggestion must keep listing them, or they would not be offered again before a restart.
+     */
+    fun pendingLanguageSuggestions(): Set<Language> =
+        if (lastLanguageSuggestion?.isExpired == false) lastSuggestedLanguages else emptySet()
+
+    fun notifyLanguageSuggestion(languages: Set<Language>, title: String, message: String, vararg actions: AnAction) {
         lastLanguageSuggestion?.expire()
+        lastSuggestedLanguages = languages
         lastLanguageSuggestion = languageSuggestionGroup.createNotification(
             title,
             message,

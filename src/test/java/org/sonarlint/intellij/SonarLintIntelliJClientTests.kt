@@ -495,6 +495,37 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
+    fun should_keep_the_languages_of_an_unanswered_suggestion_when_the_backend_suggests_another() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.PROJECT_FILES)
+        val first = projectNotifications.single()
+
+        // The backend suggests each language once per session, so the second callback only carries the new language
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.RUBY), LanguageEnablementTrigger.FILE_OPENED)
+
+        assertThat(first.isExpired).isTrue()
+        val second = projectNotifications.single { !it.isExpired }
+        assertThat(second.content).isEqualTo("We detected the usage of JavaScript and Ruby. Would you like to enable these languages for analysis?")
+
+        performNotificationAction(second, "Don't ask again")
+
+        assertThat(globalSettings.isLanguageSuggestionDismissed(Language.JS)).isTrue()
+        assertThat(globalSettings.isLanguageSuggestionDismissed(Language.RUBY)).isTrue()
+    }
+
+    @Test
+    fun should_not_suggest_again_the_languages_of_an_answered_suggestion() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.PROJECT_FILES)
+        projectNotifications.single().expire()
+
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.RUBY), LanguageEnablementTrigger.FILE_OPENED)
+
+        assertThat(projectNotifications.single { !it.isExpired }.content)
+            .isEqualTo("We detected the usage of Ruby. Would you like to enable this language for analysis?")
+    }
+
+    @Test
     fun should_promote_extra_languages() {
         client.promoteExtraEnabledLanguagesInConnectedMode(projectBackendId, setOf(Language.ANSIBLE, Language.SCALA))
 
