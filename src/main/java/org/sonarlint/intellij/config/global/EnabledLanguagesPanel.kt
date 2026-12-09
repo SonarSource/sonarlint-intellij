@@ -19,11 +19,7 @@
  */
 package org.sonarlint.intellij.config.global
 
-import com.intellij.ide.BrowserUtil
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.util.messages.MessageBusConnection
 import com.intellij.openapi.diagnostic.Logger
-import com.intellij.ui.HyperlinkLabel
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
@@ -33,15 +29,8 @@ import com.intellij.util.ui.UIUtil
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
-import java.awt.FlowLayout
-import java.awt.Font
-import java.awt.GridBagConstraints
-import java.awt.GridBagLayout
-import java.util.EnumSet
-import javax.swing.BorderFactory
-import javax.swing.BoxLayout
 import javax.swing.Box
-import javax.swing.JButton
+import javax.swing.BoxLayout
 import javax.swing.JCheckBox
 import javax.swing.JComponent
 import javax.swing.JLabel
@@ -49,19 +38,16 @@ import javax.swing.JPanel
 import javax.swing.JTable
 import javax.swing.SwingConstants
 import javax.swing.table.TableCellRenderer
-import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.config.ConfigurationPanel
+import org.sonarlint.intellij.config.project.supported.languages.ConnectedModeBanner
 import org.sonarlint.intellij.config.project.supported.languages.LanguageCellRenderer
-import org.sonarlint.intellij.config.project.supported.languages.StatusCellRenderer
-import org.sonarlint.intellij.core.BackendService
+import org.sonarlint.intellij.config.project.supported.languages.LanguageColumn
+import org.sonarlint.intellij.config.languages.PluginStatusModel
+import org.sonarlint.intellij.config.languages.StatusCellRenderer
+import org.sonarlint.intellij.config.project.supported.languages.applyColumnRenderers
+import org.sonarlint.intellij.config.project.supported.languages.configureLanguageStatusTable
 import org.sonarlint.intellij.core.EnabledLanguages
-import org.sonarlint.intellij.documentation.SonarLintDocumentation
-import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
-import org.sonarlint.intellij.messages.PluginStatusChangeListener
-import org.sonarlint.intellij.messages.PluginStatusFetchTracker
-import org.sonarlint.intellij.messages.mergePluginStatuses
-import org.sonarlint.intellij.messages.onPluginStatusUiThread
-import org.sonarlint.intellij.telemetry.SonarLintTelemetry
+import org.sonarlint.intellij.core.LanguageEnablement
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
@@ -73,11 +59,11 @@ private const val STANDALONE_DISCLAIMER =
     "These settings apply only in standalone mode, when not connected to SonarQube Server or Cloud."
 
 class EnabledLanguagesPanel(
-    private val onSetupConnectedMode: Runnable,
+    onSetupConnectedMode: Runnable,
 ) : ConfigurationPanel<SonarLintGlobalSettings> {
 
     private val panel = JPanel(BorderLayout())
-    private val bannerPanel = JPanel(BorderLayout())
+    private val bannerPanel = ConnectedModeBanner(BACKGROUND_COLOR, BORDER_COLOR) { onSetupConnectedMode.run() }
     private val table = object : JBTable() {
         override fun prepareRenderer(renderer: TableCellRenderer, row: Int, column: Int): Component {
             // Renderers are reused. A connected-only row leaves the component disabled, so restore it before the next cell.
@@ -103,20 +89,19 @@ class EnabledLanguagesPanel(
             return languages.isConnectedOnlyRow(convertRowIndexToModel(viewRow))
         }
     }
-    private var tableModel = EnabledLanguagesTableModel(emptyList(), emptySet(), emptySet(), EnabledLanguages.supportedLanguagesInStandaloneMode)
-    private var baseline = emptySet<Language>()
-    private var selectedAtBuild = emptySet<Language>()
+    private val columns = listOf(
+        LanguageColumn(EnabledLanguagesTableModel.Column.ENABLED.ordinal, EnabledCheckboxRenderer(), 90),
+        LanguageColumn(EnabledLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal, LanguageCellRenderer(), 200),
+        LanguageColumn(EnabledLanguagesTableModel.Column.STATUS.ordinal, StatusCellRenderer(), 300),
+    )
+    private var tableModel = EnabledLanguagesTableModel(EnabledLanguages.supportedLanguagesInStandaloneMode, emptySet())
     private var loaded = false
-    private var disposed = false
-    private val statusFetches = PluginStatusFetchTracker()
-    private val statusChanges: MessageBusConnection = ApplicationManager.getApplication().messageBus.connect()
-    private val extendedLangLabel = JBLabel("<html><u>extended language support</u></html>").apply {
-        foreground = UIUtil.getLabelForeground()
-    }
+    private val statuses = PluginStatusModel.standalone { error -> LOG.warn("Failed to fetch plugin statuses", error) }
 
     init {
-        buildBanner()
-        buildTable()
+        table.model = tableModel
+        configureLanguageStatusTable(table)
+        applyColumnRenderers(table, columns)
 
         val scrollPane = JBScrollPane(table)
         val disclaimer = JBLabel(STANDALONE_DISCLAIMER).apply {
@@ -135,98 +120,11 @@ class EnabledLanguagesPanel(
         panel.add(northPanel, BorderLayout.NORTH)
         panel.add(scrollPane, BorderLayout.CENTER)
         panel.border = JBUI.Borders.empty(8)
-        statusChanges.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { configScopeId, statuses ->
-            // A project notification can describe a connected-mode snapshot. This tab shows standalone statuses only.
-            if (configScopeId != null) {
-                return@PluginStatusChangeListener
-            }
-            onPluginStatusUiThread {
-                if (disposed) {
-                    return@onPluginStatusUiThread
-                }
-                statusFetches.notified(statuses)
-                showStatuses(mergePluginStatuses(tableModel.currentStatuses(), statuses))
-            }
-        })
+        statuses.onChange { showStatuses(it) }
     }
 
     fun dispose() {
-        disposed = true
-        statusChanges.disconnect()
-    }
-
-    private fun buildBanner() {
-        bannerPanel.background = BACKGROUND_COLOR
-        bannerPanel.border = BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(BORDER_COLOR),
-            JBUI.Borders.empty(10, 14)
-        )
-        bannerPanel.layout = GridBagLayout()
-        val gbc = GridBagConstraints().apply {
-            gridx = 0
-            anchor = GridBagConstraints.WEST
-            fill = GridBagConstraints.HORIZONTAL
-            weightx = 1.0
-        }
-
-        val titleLabel = JBLabel("Get more from your analysis").apply {
-            foreground = UIUtil.getLabelForeground()
-            font = font.deriveFont(Font.BOLD)
-        }
-        gbc.gridy = 0
-        gbc.insets = JBUI.insetsBottom(4)
-        bannerPanel.add(titleLabel, gbc)
-
-        val descRow = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply { isOpaque = false }
-        descRow.add(JBLabel("Connect to ").apply { foreground = UIUtil.getLabelForeground() })
-        descRow.add(HyperlinkLabel("SonarQube Server or Cloud").apply {
-            addHyperlinkListener { BrowserUtil.browse(SonarLintDocumentation.Intellij.CONNECTED_MODE_LINK) }
-        })
-        descRow.add(JBLabel(" to unlock ").apply { foreground = UIUtil.getLabelForeground() })
-        descRow.add(extendedLangLabel)
-        descRow.add(JBLabel(" and advanced security rules for your existing code.").apply {
-            foreground = UIUtil.getLabelForeground()
-        })
-
-        gbc.gridy = 1
-        gbc.insets = JBUI.insetsBottom(8)
-        bannerPanel.add(descRow, gbc)
-
-        val setupButton = JButton("Set up connection").apply {
-            addActionListener {
-                getService(SonarLintTelemetry::class.java).supportedLanguagesPanelCtaClicked()
-                onSetupConnectedMode.run()
-            }
-        }
-        gbc.gridy = 2
-        gbc.fill = GridBagConstraints.NONE
-        gbc.insets = JBUI.emptyInsets()
-        bannerPanel.add(setupButton, gbc)
-    }
-
-    private fun buildTable() {
-        table.model = tableModel
-        table.rowHeight = 26
-        table.setShowGrid(false)
-        table.intercellSpacing = JBUI.emptySize()
-        table.tableHeader.reorderingAllowed = false
-        applyColumnRenderers()
-    }
-
-    private fun applyColumnRenderers() {
-        val cm = table.columnModel
-        cm.getColumn(EnabledLanguagesTableModel.Column.ENABLED.ordinal).apply {
-            cellRenderer = EnabledCheckboxRenderer()
-            preferredWidth = 90
-        }
-        cm.getColumn(EnabledLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal).apply {
-            cellRenderer = LanguageCellRenderer()
-            preferredWidth = 200
-        }
-        cm.getColumn(EnabledLanguagesTableModel.Column.STATUS.ordinal).apply {
-            cellRenderer = StatusCellRenderer()
-            preferredWidth = 300
-        }
+        statuses.dispose()
     }
 
     override fun getComponent(): JComponent = panel
@@ -235,78 +133,27 @@ class EnabledLanguagesPanel(
         if (!loaded) {
             return false
         }
-        return tableModel.selectedLanguages() != effectiveEnabledLanguages(settings)
+        return tableModel.selectedLanguages() != LanguageEnablement.selection(settings)
     }
 
     override fun load(settings: SonarLintGlobalSettings) {
-        baseline = effectiveEnabledLanguages(settings)
-        selectedAtBuild = baseline
+        tableModel = EnabledLanguagesTableModel(EnabledLanguages.supportedLanguagesInStandaloneMode, LanguageEnablement.selection(settings))
         // Keep the rows already shown until the fetch refreshes them, so the tab is not empty after Apply or a failed fetch
-        tableModel = EnabledLanguagesTableModel(
-            tableModel.currentStatuses(), baseline, selectedAtBuild, EnabledLanguages.supportedLanguagesInStandaloneMode
-        )
+        showStatuses(statuses.statuses)
         table.model = tableModel
-        applyColumnRenderers()
+        applyColumnRenderers(table, columns)
         loaded = true
-        fetchAndRefreshStatuses()
+        statuses.refresh()
     }
 
     override fun save(settings: SonarLintGlobalSettings) {
-        val selected = EnumSet.noneOf(Language::class.java)
-        selected.addAll(tableModel.selectedLanguages())
-        selected.retainAll(EnabledLanguages.supportedLanguagesInStandaloneMode)
-        if (selected == EnabledLanguages.defaultEnabledLanguages()) {
-            settings.isEnabledLanguagesCustomized = false
-            settings.enabledLanguageNames = emptyList()
-        } else {
-            settings.enabledLanguages = selected
-        }
-    }
-
-    private fun fetchAndRefreshStatuses() {
-        val generation = statusFetches.startFetch()
-        getService(BackendService::class.java).getStandalonePluginStatuses()
-            .thenAccept { response ->
-                val premiumLanguages = response.pluginStatuses
-                    .filter { it.state == PluginStateDto.PREMIUM }
-                    .mapNotNull { it.pluginName }
-                    .sorted()
-                    .joinToString(", ")
-                onPluginStatusUiThread {
-                    if (disposed) {
-                        return@onPluginStatusUiThread
-                    }
-                    if (premiumLanguages.isNotEmpty()) {
-                        extendedLangLabel.toolTipText = premiumLanguages
-                    }
-                    // A status push that arrived while this request was in flight is newer and wins for its languages.
-                    statusFetches.fetched(generation, response.pluginStatuses)?.let { showStatuses(it) }
-                }
-            }
-            .exceptionally { error ->
-                onPluginStatusUiThread { statusFetches.failed(generation) }
-                LOG.warn("Failed to fetch plugin statuses", error)
-                null
-            }
+        LanguageEnablement.select(settings, tableModel.selectedLanguages())
     }
 
     private fun showStatuses(statuses: List<PluginStatusDto>) {
+        bannerPanel.showExtendedLanguages(statuses)
         val standalone = EnabledLanguages.supportedLanguagesInStandaloneMode
-        val visible = statuses.filter { shouldShowLanguage(it, standalone) }
-        val selection = tableModel.selectedLanguages()
-        tableModel = EnabledLanguagesTableModel(visible, selection, selectedAtBuild, standalone)
-        table.model = tableModel
-        applyColumnRenderers()
-    }
-
-    private fun effectiveEnabledLanguages(settings: SonarLintGlobalSettings): Set<Language> {
-        if (!settings.isEnabledLanguagesCustomized) {
-            return EnabledLanguages.defaultEnabledLanguages()
-        }
-        val enabled = EnumSet.noneOf(Language::class.java)
-        enabled.addAll(settings.enabledLanguages)
-        enabled.retainAll(EnabledLanguages.supportedLanguagesInStandaloneMode)
-        return enabled
+        tableModel.setStatuses(statuses.filter { shouldShowLanguage(it, standalone) })
     }
 
     private fun shouldShowLanguage(status: PluginStatusDto, standalone: Set<Language>): Boolean {

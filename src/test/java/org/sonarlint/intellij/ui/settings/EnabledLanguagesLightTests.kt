@@ -53,8 +53,7 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
 
     @BeforeEach
     fun clearStoredLanguageSelection() {
-        getGlobalSettings().isEnabledLanguagesCustomized = false
-        getGlobalSettings().enabledLanguageNames = emptyList()
+        getGlobalSettings().enabledLanguageNames = null
     }
 
     @Test
@@ -185,8 +184,7 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         settings.close()
 
         val reopened = openLoadedSettings()
-        assertThat(getGlobalSettings().isEnabledLanguagesCustomized).isTrue()
-        assertThat(getGlobalSettings().enabledLanguages).contains(Language.PYTHON)
+        assertThat(getGlobalSettings().enabledLanguageNames).contains("PYTHON")
         assertThat(reopened.enabledLanguagesTab.row("Python").enabled).isTrue()
         assertThat(reopened.enabledLanguagesTab.row("Secrets").enabled).isTrue()
     }
@@ -213,7 +211,18 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
-    fun should_forget_the_saved_selection_when_only_forced_languages_remain() {
+    fun should_keep_following_the_defaults_when_the_selection_is_unchanged() {
+        val settings = openLoadedSettings()
+        settings.enabledLanguagesTab.setEnabled("Python", true)
+        settings.enabledLanguagesTab.setEnabled("Python", false)
+
+        settings.save()
+
+        assertThat(getGlobalSettings().enabledLanguageNames).isNull()
+    }
+
+    @Test
+    fun should_keep_an_explicit_selection_when_it_returns_to_the_defaults() {
         val settings = openLoadedSettings()
         settings.enabledLanguagesTab.setEnabled("Python", true)
         settings.save()
@@ -223,8 +232,7 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         settings.enabledLanguagesTab.setEnabled("Python", false)
         settings.save()
 
-        assertThat(getGlobalSettings().isEnabledLanguagesCustomized).isFalse()
-        assertThat(getGlobalSettings().enabledLanguageNames).isEmpty()
+        assertThat(getGlobalSettings().enabledLanguageNames).isNotNull.doesNotContain("PYTHON")
         awaitUntilAsserted {
             assertThat(settings.enabledLanguagesTab.row("Python").enabled).isFalse()
             assertThat(settings.enabledLanguagesTab.row("Python").status).isEqualTo("Disabled")

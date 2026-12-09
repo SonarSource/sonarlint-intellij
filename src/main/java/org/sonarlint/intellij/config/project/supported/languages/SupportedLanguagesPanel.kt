@@ -19,35 +19,22 @@
  */
 package org.sonarlint.intellij.config.project.supported.languages
 
-import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
-import com.intellij.ui.HyperlinkLabel
 import com.intellij.ui.JBColor
-import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.UIUtil
 import java.awt.BorderLayout
 import java.awt.Color
-import java.awt.FlowLayout
-import java.awt.Font
-import java.awt.GridBagConstraints
-import java.awt.GridBagLayout
-import javax.swing.BorderFactory
 import javax.swing.Box
-import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 import org.sonarlint.intellij.common.ui.SonarLintConsole
-import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.config.ConfigurationPanel
 import org.sonarlint.intellij.config.languages.PluginStatusModel
 import org.sonarlint.intellij.config.languages.StatusCellRenderer
 import org.sonarlint.intellij.config.project.SonarLintProjectSettings
-import org.sonarlint.intellij.documentation.SonarLintDocumentation
-import org.sonarlint.intellij.telemetry.SonarLintTelemetry
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
@@ -56,25 +43,30 @@ private val BORDER_COLOR = JBColor(Color(69, 73, 78), Color(69, 73, 78))
 
 class SupportedLanguagesPanel(
     private val project: Project,
-    private val onSetupConnectedMode: () -> Unit,
+    onSetupConnectedMode: () -> Unit,
 ) : ConfigurationPanel<SonarLintProjectSettings> {
 
     private val panel = JPanel(BorderLayout())
-    private val bannerPanel = JPanel(BorderLayout())
+    private val bannerPanel = ConnectedModeBanner(BACKGROUND_COLOR, BORDER_COLOR, onSetupConnectedMode)
     private val table = JBTable()
+    private val columns = listOf(
+        LanguageColumn(SupportedLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal, LanguageCellRenderer(), 200),
+        LanguageColumn(SupportedLanguagesTableModel.Column.STATUS.ordinal, StatusCellRenderer(), 150),
+        LanguageColumn(SupportedLanguagesTableModel.Column.SOURCE.ordinal, SourceCellRenderer(), 200),
+    )
     private val tableModel = SupportedLanguagesTableModel(emptyList())
     private val statuses = PluginStatusModel.forProject(
         project,
         onChange = { current -> if (!project.isDisposed) showStatuses(current) },
         onFetchFailure = { error -> SonarLintConsole.get(project).error("Failed to fetch plugin statuses", error) },
     )
-    private val extendedLangLabel = JBLabel("<html><u>extended language support</u></html>").apply {
-        foreground = UIUtil.getLabelForeground()
     }
 
     init {
-        buildBanner()
-        buildTable()
+        bannerPanel.isVisible = false
+        table.model = tableModel
+        configureLanguageStatusTable(table)
+        applyColumnRenderers(table, columns)
 
         val scrollPane = JBScrollPane(table)
         // Wrap banner + gap in a dedicated panel so the table gets proper breathing room
@@ -92,88 +84,6 @@ class SupportedLanguagesPanel(
         Disposer.dispose(statuses)
     }
 
-    private fun buildBanner() {
-        bannerPanel.background = BACKGROUND_COLOR
-        bannerPanel.border = BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(BORDER_COLOR),
-            JBUI.Borders.empty(10, 14)
-        )
-        bannerPanel.layout = GridBagLayout()
-        val gbc = GridBagConstraints().apply {
-            gridx = 0; anchor = GridBagConstraints.WEST; fill = GridBagConstraints.HORIZONTAL; weightx = 1.0
-        }
-
-        val titleLabel = JBLabel("Get more from your analysis").apply {
-            foreground = UIUtil.getLabelForeground()
-            font = font.deriveFont(Font.BOLD)
-        }
-        gbc.gridy = 0
-        gbc.insets = JBUI.insetsBottom(4)
-        bannerPanel.add(titleLabel, gbc)
-
-        val descRow = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply { isOpaque = false }
-        descRow.add(JBLabel("Connect to ").apply { foreground = UIUtil.getLabelForeground() })
-
-        val serverCloudLink = HyperlinkLabel("SonarQube Server or Cloud").apply {
-            addHyperlinkListener { BrowserUtil.browse(SonarLintDocumentation.Intellij.CONNECTED_MODE_LINK) }
-        }
-        descRow.add(serverCloudLink)
-
-        descRow.add(JBLabel(" to unlock ").apply { foreground = UIUtil.getLabelForeground() })
-
-        descRow.add(extendedLangLabel)
-
-        descRow.add(JBLabel(" and advanced security rules for your existing code.").apply {
-            foreground = UIUtil.getLabelForeground()
-        })
-
-        gbc.gridy = 1
-        gbc.insets = JBUI.insetsBottom(8)
-        bannerPanel.add(descRow, gbc)
-
-        val setupButton = JButton("Set up connection").apply {
-            addActionListener {
-                getService(SonarLintTelemetry::class.java).supportedLanguagesPanelCtaClicked()
-                onSetupConnectedMode()
-            }
-        }
-        gbc.gridy = 2
-        gbc.fill = GridBagConstraints.NONE
-        gbc.insets = JBUI.emptyInsets()
-        bannerPanel.add(setupButton, gbc)
-
-        bannerPanel.isVisible = false
-    }
-
-    private fun buildTable() {
-        table.model = tableModel
-        table.rowHeight = 26
-        table.setShowGrid(false)
-        table.intercellSpacing = JBUI.emptySize()
-        table.tableHeader.reorderingAllowed = false
-
-        applyColumnRenderers()
-    }
-
-    private fun applyColumnRenderers() {
-        val cm = table.columnModel
-
-        cm.getColumn(SupportedLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal).apply {
-            cellRenderer = LanguageCellRenderer()
-            preferredWidth = 200
-        }
-
-        cm.getColumn(SupportedLanguagesTableModel.Column.STATUS.ordinal).apply {
-            cellRenderer = StatusCellRenderer()
-            preferredWidth = 150
-        }
-
-        cm.getColumn(SupportedLanguagesTableModel.Column.SOURCE.ordinal).apply {
-            cellRenderer = SourceCellRenderer()
-            preferredWidth = 200
-        }
-    }
-
     override fun getComponent(): JComponent = panel
 
     override fun isModified(settings: SonarLintProjectSettings): Boolean = false
@@ -188,12 +98,10 @@ class SupportedLanguagesPanel(
     }
 
     private fun showStatuses(statuses: List<PluginStatusDto>) {
-        val premiumLanguages = statuses.filter { it.state == PluginStateDto.PREMIUM }.mapNotNull { it.pluginName }.sorted()
-        if (premiumLanguages.isNotEmpty()) {
-            extendedLangLabel.toolTipText = premiumLanguages.joinToString(", ")
-        }
+        bannerPanel.showExtendedLanguages(statuses)
         val visible = statuses.filter { it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM }
         tableModel.setStatuses(visible)
+        applyColumnRenderers(table, columns)
     }
 
 }

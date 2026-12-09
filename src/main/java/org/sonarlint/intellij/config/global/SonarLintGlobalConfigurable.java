@@ -41,6 +41,7 @@ import org.sonarlint.intellij.analysis.AnalysisSubmitter;
 import org.sonarlint.intellij.config.global.credentials.CredentialsService;
 import org.sonarlint.intellij.config.global.rules.RuleConfigurationPanel;
 import org.sonarlint.intellij.core.BackendService;
+import org.sonarlint.intellij.core.LanguageEnablement;
 import org.sonarlint.intellij.messages.GlobalConfigurationListener;
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry;
 
@@ -49,12 +50,8 @@ import static org.sonarlint.intellij.config.Settings.getGlobalSettings;
 import static org.sonarlint.intellij.util.ThreadUtilsKt.runOnPooledThread;
 
 public class SonarLintGlobalConfigurable implements Configurable, Configurable.NoScroll {
-  private static final int SETTINGS_TAB_INDEX = 0;
-  private static final int ENABLED_LANGUAGES_TAB_INDEX = 1;
-  private static final int FILE_EXCLUSIONS_TAB_INDEX = 2;
-  private static final int RULES_TAB_INDEX = 3;
-  private static final int ABOUT_TAB_INDEX = 4;
   private JPanel rootPanel;
+  private JComponent settingsTab;
   private ServerConnectionMgmtPanel connectionsPanel;
   private SonarLintGlobalOptionsPanel globalPanel;
   private EnabledLanguagesPanel enabledLanguagesPanel;
@@ -116,7 +113,7 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
         getService(BackendService.class).changeAutomaticAnalysisSetting(newSettings.isAutoTrigger());
       }
       if (languagesModified) {
-        getService(BackendService.class).setEnabledLanguages(newSettings.getEnabledLanguagesForBackend());
+        getService(BackendService.class).setEnabledLanguages(LanguageEnablement.INSTANCE.selection(newSettings));
       }
     });
   }
@@ -224,16 +221,17 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
       settingsPanel.add(connectionsPanel.getComponent(), BorderLayout.CENTER);
 
       var settingsScrollPane = ScrollPaneFactory.createScrollPane(settingsPanel, true);
+      settingsTab = settingsScrollPane;
       settingsScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
       settingsScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 
       rootPanel = new JPanel(new BorderLayout());
       tabs = new JBTabbedPane();
-      tabs.insertTab("Settings", null, settingsScrollPane, "Configure SonarQube for IDE for all projects", SETTINGS_TAB_INDEX);
-      tabs.insertTab("Enabled Languages", null, enabledLanguagesPanel.getComponent(), "Choose which languages are analyzed in standalone mode", ENABLED_LANGUAGES_TAB_INDEX);
-      tabs.insertTab("File Exclusions", null, exclusions.getComponent(), "Configure which files should be excluded from analysis", FILE_EXCLUSIONS_TAB_INDEX);
-      tabs.insertTab("Rules", null, rules.getComponent(), "Choose which rules are enabled when not bound to SonarQube (Server, Cloud)", RULES_TAB_INDEX);
-      tabs.insertTab("About", null, about.getComponent(), "About SonarQube for IDE", ABOUT_TAB_INDEX);
+      tabs.addTab("Settings", null, settingsScrollPane, "Configure SonarQube for IDE for all projects");
+      tabs.addTab("Enabled Languages", null, enabledLanguagesPanel.getComponent(), "Choose which languages are analyzed in standalone mode");
+      tabs.addTab("File Exclusions", null, exclusions.getComponent(), "Configure which files should be excluded from analysis");
+      tabs.addTab("Rules", null, rules.getComponent(), "Choose which rules are enabled when not bound to SonarQube (Server, Cloud)");
+      tabs.addTab("About", null, about.getComponent(), "About SonarQube for IDE");
       rootPanel.add(tabs, BorderLayout.CENTER);
     }
 
@@ -242,17 +240,16 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
 
   public void selectSettingsTab() {
     if (tabs != null) {
-      tabs.setSelectedIndex(SETTINGS_TAB_INDEX);
+      tabs.setSelectedComponent(settingsTab);
     }
   }
 
   public void selectEnabledLanguagesTab() {
-    getPanel();
-    tabs.setSelectedIndex(ENABLED_LANGUAGES_TAB_INDEX);
+    tabs.setSelectedComponent(enabledLanguagesPanel.getComponent());
   }
 
   public void selectRule(String ruleKey) {
-    tabs.setSelectedIndex(RULES_TAB_INDEX);
+    tabs.setSelectedComponent(rules.getComponent());
     rules.selectRule(ruleKey);
   }
 }
