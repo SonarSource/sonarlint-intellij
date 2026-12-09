@@ -331,10 +331,11 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
-    fun should_publish_plugin_status_change_event() {
+    fun should_publish_a_project_plugin_status_once_with_its_scope() {
         var notifications = 0
-        val connection = project.messageBus.connect(testRootDisposable)
-        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { _, _ ->
+        val connection = ApplicationManager.getApplication().messageBus.connect(testRootDisposable)
+        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { scopeId, _ ->
+            assertThat(scopeId).isEqualTo(projectBackendId)
             notifications++
         })
 

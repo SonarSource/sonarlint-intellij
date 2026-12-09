@@ -1099,8 +1099,6 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
                 RestartBackendNotificationAction()
             )
         }
-
-        project.messageBus.syncPublisher(PLUGIN_STATUS_CHANGE_TOPIC).pluginStatusesChanged(configScopeId, pluginStatuses)
     }
 
     override fun getFileExclusions(configurationScopeId: String): Set<String> {
