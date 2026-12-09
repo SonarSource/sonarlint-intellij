@@ -1,14 +1,10 @@
 
 import com.jetbrains.plugin.blockmap.core.BlockMap
-import com.sun.net.httpserver.HttpServer
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
@@ -16,6 +12,8 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.models.ProductRelease
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.sonarlint.intellij.gradle.FakeBinariesServer
+import org.sonarlint.intellij.gradle.SonarlintJvmOpts
 
 tasks.matching { it.name == "signArchives" }.configureEach {
     dependsOn(":composedJar")
@@ -324,10 +322,20 @@ tasks {
         parameters.root.set(layout.buildDirectory.dir("fake-binaries"))
     }
 
+    val checkFakeBinariesVersions by registering {
+        description = "Checks that the fake binaries server serves the analyzer versions SonarLint Core downloads"
+        val coreJarName = "sonarlint-core-${libs.versions.sonarlint.core.get()}.jar"
+        val coreJar = project.configurations.runtimeClasspath.map { classpath -> classpath.files.single { it.name == coreJarName } }
+        val servedVersions = mapOf("text" to libs.versions.sonar.text.get(), "iac" to libs.versions.sonar.iac.get())
+        inputs.property("servedVersions", servedVersions)
+        doLast { FakeBinariesServer.checkCoreCatalog(coreJar.get(), servedVersions) }
+    }
+
     val prepareFakeBinaries by registering(Sync::class) {
+        dependsOn(checkFakeBinariesVersions)
         // Same layout as binaries.sonarsource.com, so the URLs SLOOP builds from its catalog resolve
         from(configurations["fakeBinaries"]) {
-            eachFile { path = "Distribution/${name.substringBeforeLast('-')}/$name" }
+            eachFile { path = FakeBinariesServer.distributionPath(name) }
         }
         includeEmptyDirs = false
         into(layout.buildDirectory.dir("fake-binaries"))
@@ -340,9 +348,7 @@ tasks {
         inputs.files(prepareFakeBinaries)
         usesService(fakeBinariesServer)
         doFirst {
-            val url = fakeBinariesServer.get().url
-            val jvmOpts = (environment["SONARLINT_JVM_OPTS"]?.toString() ?: System.getenv("SONARLINT_JVM_OPTS"))?.takeIf { it.isNotBlank() }
-            environment("SONARLINT_JVM_OPTS", listOfNotNull(jvmOpts, "-Dsonarlint.ondemand.url=$url").joinToString(" "))
+            SonarlintJvmOpts.append(this as Test, "-Dsonarlint.ondemand.url=${fakeBinariesServer.get().url}")
         }
         javaLauncher.set(
             project.the<JavaToolchainService>().launcherFor {
@@ -373,8 +379,7 @@ tasks {
                 environment("LOCALAPPDATA", sloopUserHome.resolve("AppData/Local").absolutePath)
             }
             val searchPath = if (windows) agentBinDirectory.absolutePath else ""
-            environment("SONARLINT_JVM_OPTS", listOfNotNull(System.getenv("SONARLINT_JVM_OPTS")?.takeIf { it.isNotBlank() },
-                "-Duser.home=${sloopUserHome.absolutePath}", "-Dsonarlint.internal.ai.searchPath=$searchPath").joinToString(" "))
+            SonarlintJvmOpts.append(this, "-Duser.home=${sloopUserHome.absolutePath}", "-Dsonarlint.internal.ai.searchPath=$searchPath")
             // The real SonarQube CLI and `sonar integrate` work in the same user home as the backend, and keep their state and
             // token there instead of in the machine's keychain. Java keeps the IDE's own user.home. The CLI's home is HOME,
             // or USERPROFILE on Windows.
@@ -533,41 +538,4 @@ signing {
     val signingPassword = project.findProperty("signingPassword") as? String
     useInMemoryPgpKeys(signingKeyId, signingKey, signingPassword)
     sign(configurations.archives.get())
-}
-
-/**
- * Stands in for binaries.sonarsource.com while the tests run, so SLOOP downloads the analyzers that are not bundled from
- * the directory `prepareFakeBinaries` fills instead of from the internet. SLOOP verifies each download against the
- * signature it ships, so that directory holds the real analyzer JARs. A missing file answers 404 and the download fails.
- * It starts when the first task using it runs and stops at the end of the build, even when tests fail.
- */
-abstract class FakeBinariesServer : BuildService<FakeBinariesServer.Params>, AutoCloseable {
-    interface Params : BuildServiceParameters {
-        val root: DirectoryProperty
-    }
-
-    private val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
-        val root = parameters.root.get().asFile.toPath().toAbsolutePath().normalize()
-        createContext("/") { exchange ->
-            try {
-                val file = root.resolve(exchange.requestURI.path.removePrefix("/")).normalize()
-                if (exchange.requestMethod != "GET" || !file.startsWith(root) || !Files.isRegularFile(file)) {
-                    exchange.sendResponseHeaders(404, -1)
-                } else {
-                    exchange.sendResponseHeaders(200, Files.size(file))
-                    exchange.responseBody.use { body -> Files.copy(file, body) }
-                }
-            } finally {
-                exchange.close()
-            }
-        }
-        start()
-    }
-
-    val url: String
-        get() = "http://127.0.0.1:${server.address.port}"
-
-    override fun close() {
-        server.stop(0)
-    }
 }
