@@ -468,7 +468,7 @@ class BackendService : Disposable {
                 getGlobalSettings().isAutoTrigger,
                 null,
                 trackedProjectsLogLevel(),
-                getGlobalSettings().enabledLanguagesForBackend
+                LanguageEnablement.current()
             )
         )
     }
@@ -1337,7 +1337,7 @@ class BackendService : Disposable {
         return requestFromBackend { it.pluginService.getPluginStatuses(GetPluginStatusesParams(null)) }
     }
 
-    fun setEnabledLanguages(languages: Set<Language>?) {
+    fun setEnabledLanguages(languages: Set<Language>) {
         notifyBackend { it.pluginService.setStandaloneEnabledLanguages(SetStandaloneEnabledLanguagesParams(languages)) }
     }
 

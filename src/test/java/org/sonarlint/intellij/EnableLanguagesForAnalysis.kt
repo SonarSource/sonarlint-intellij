@@ -26,7 +26,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility
 import org.sonarlint.intellij.analysis.AnalysisReadinessCache
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
-import org.sonarlint.intellij.config.Settings.getGlobalSettings
 import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.core.LanguageEnablement
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
@@ -37,11 +36,8 @@ import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
  * A null selection would enable every supported language; these tests enable only the languages they analyze.
  */
 fun enableLanguagesForAnalysis(project: Project, module: Module, languages: Set<Language>) {
-    val next = LanguageEnablement.current().toMutableSet()
-    next.addAll(languages)
     // One update, so a later selection cannot overtake an earlier one on the backend.
-    getGlobalSettings().enabledLanguages = next
-    getService(BackendService::class.java).setEnabledLanguages(next)
+    LanguageEnablement.setEnabled(languages, true)
     Awaitility.await().atMost(60, TimeUnit.SECONDS).untilAsserted {
         val statuses = getService(BackendService::class.java).getStandalonePluginStatuses().get(20, TimeUnit.SECONDS)
         val stateByLanguage = statuses.pluginStatuses.associate { it.language to it.state }

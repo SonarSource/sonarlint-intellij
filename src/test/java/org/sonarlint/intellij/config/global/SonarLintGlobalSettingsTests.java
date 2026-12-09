@@ -21,19 +21,17 @@ package org.sonarlint.intellij.config.global;
 
 import com.intellij.util.xmlb.XmlSerializer;
 import java.lang.reflect.Modifier;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import org.jdom.Element;
 import org.junit.jupiter.api.Test;
-import org.sonarsource.sonarlint.core.rpc.protocol.common.Language;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
 class SonarLintGlobalSettingsTests {
 
-  private static final int EXPECTED_NON_STATIC_FIELD_COUNT = 16;
+  private static final int EXPECTED_NON_STATIC_FIELD_COUNT = 15;
   private static final String RULE = "rule";
   private static final String RULE1 = "rule1";
   private static final String PARAM = "param";
@@ -58,30 +56,44 @@ class SonarLintGlobalSettingsTests {
   }
 
   @Test
-  void should_persist_the_enabled_languages_only_by_name() {
+  void should_persist_the_enabled_language_names() {
     var settings = new SonarLintGlobalSettings();
-    settings.setEnabledLanguages(EnumSet.of(Language.JAVA, Language.PYTHON));
+    settings.setEnabledLanguageNames(List.of("JAVA", "PYTHON"));
 
-    var element = XmlSerializer.serialize(settings);
+    var loaded = saveAndReload(settings);
 
-    var optionNames = element.getChildren("option").stream().map(option -> option.getAttributeValue("name")).toList();
-    assertThat(optionNames).contains("enabledLanguageNames").doesNotContain("enabledLanguages");
-    var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
-    assertThat(loaded.isEnabledLanguagesCustomized()).isTrue();
-    assertThat(loaded.getEnabledLanguages()).containsExactlyInAnyOrder(Language.JAVA, Language.PYTHON);
+    assertThat(loaded.getEnabledLanguageNames()).containsExactly("JAVA", "PYTHON");
   }
 
   @Test
-  void should_keep_the_default_languages_when_loading_settings_never_customized() {
+  void should_persist_an_empty_language_selection() {
+    var settings = new SonarLintGlobalSettings();
+    settings.setEnabledLanguageNames(List.of());
+
+    var loaded = saveAndReload(settings);
+
+    assertThat(loaded.getEnabledLanguageNames()).isEmpty();
+  }
+
+  @Test
+  void should_load_no_language_selection_when_the_user_never_chose() {
+    var loaded = saveAndReload(new SonarLintGlobalSettings());
+
+    assertThat(loaded.getEnabledLanguageNames()).isNull();
+  }
+
+  @Test
+  void should_load_no_language_selection_from_settings_saved_without_one() {
     var element = XmlSerializer.serialize(new SonarLintGlobalSettings());
+    element.removeChildren("option");
 
     var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
 
-    assertThat(loaded.isEnabledLanguagesCustomized()).isFalse();
+    assertThat(loaded.getEnabledLanguageNames()).isNull();
   }
 
   @Test
-  void should_ignore_a_saved_language_that_no_longer_exists() {
+  void should_keep_a_saved_language_name_that_no_longer_exists() {
     var element = XmlSerializer.serialize(new SonarLintGlobalSettings());
     var names = new Element("option").setAttribute("name", "enabledLanguageNames")
       .addContent(new Element("list")
@@ -92,7 +104,23 @@ class SonarLintGlobalSettingsTests {
 
     var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
 
-    assertThat(loaded.getEnabledLanguages()).containsExactly(Language.JAVA);
+    assertThat(loaded.getEnabledLanguageNames()).containsExactly("JAVA", "REMOVED_LANGUAGE");
+  }
+
+  @Test
+  void should_copy_a_language_selection_never_chosen() {
+    var copy = new SonarLintGlobalSettings(new SonarLintGlobalSettings());
+
+    assertThat(copy.getEnabledLanguageNames()).isNull();
+  }
+
+  private static SonarLintGlobalSettings saveAndReload(SonarLintGlobalSettings settings) {
+    var store = new SonarLintGlobalSettingsStore();
+    store.loadState(settings);
+    var element = XmlSerializer.serialize(store.getState());
+    var reloadedStore = new SonarLintGlobalSettingsStore();
+    reloadedStore.loadState(XmlSerializer.deserialize(element, SonarLintGlobalSettings.class));
+    return reloadedStore.getState();
   }
 
   @Test
@@ -205,7 +233,6 @@ class SonarLintGlobalSettingsTests {
     original.setFileExclusions(List.of("**/test/**"));
     original.setRules(List.of());
     original.setDefaultSortMode("SEVERITY");
-    original.setEnabledLanguagesCustomized(true);
     original.setEnabledLanguageNames(List.of("JAVA", "PYTHON"));
 
     var copy = new SonarLintGlobalSettings(original);
@@ -222,7 +249,6 @@ class SonarLintGlobalSettingsTests {
     assertThat(copy.getRulesByKey()).isEqualTo(original.getRulesByKey());
     assertThat(copy.getDefaultSortMode()).isEqualTo(original.getDefaultSortMode());
     assertThat(copy.getDefaultFindingsScope()).isEqualTo(original.getDefaultFindingsScope());
-    assertThat(copy.isEnabledLanguagesCustomized()).isEqualTo(original.isEnabledLanguagesCustomized());
     assertThat(copy.getEnabledLanguageNames()).isEqualTo(original.getEnabledLanguageNames());
   }
 

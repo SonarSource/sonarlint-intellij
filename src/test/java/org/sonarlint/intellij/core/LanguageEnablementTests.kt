@@ -29,62 +29,94 @@ import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
 class LanguageEnablementTests : AbstractSonarLintLightTests() {
 
-    private var wasCustomized = false
-    private var savedLanguages = emptySet<Language>()
+    private var savedNames: List<String>? = null
 
     @BeforeEach
     fun saveSelection() {
-        wasCustomized = globalSettings.isEnabledLanguagesCustomized
-        savedLanguages = globalSettings.enabledLanguages
+        savedNames = globalSettings.enabledLanguageNames
     }
 
     @AfterEach
     fun restoreSelection() {
-        globalSettings.enabledLanguages = savedLanguages
-        globalSettings.isEnabledLanguagesCustomized = wasCustomized
-        getService(BackendService::class.java).setEnabledLanguages(globalSettings.enabledLanguagesForBackend)
+        globalSettings.enabledLanguageNames = savedNames
+        getService(BackendService::class.java).setEnabledLanguages(LanguageEnablement.current())
     }
 
     @Test
     fun should_start_from_the_default_languages_when_nothing_is_saved() {
-        globalSettings.isEnabledLanguagesCustomized = false
+        globalSettings.enabledLanguageNames = null
 
         assertThat(LanguageEnablement.current()).isEqualTo(EnabledLanguages.defaultEnabledLanguages())
     }
 
     @Test
+    fun should_keep_an_empty_selection_instead_of_the_defaults() {
+        globalSettings.enabledLanguageNames = emptyList()
+
+        assertThat(LanguageEnablement.current()).isEmpty()
+    }
+
+    @Test
     fun should_save_a_language_turned_on() {
-        globalSettings.enabledLanguages = setOf(Language.SECRETS)
+        globalSettings.enabledLanguageNames = listOf("SECRETS")
 
-        LanguageEnablement.setEnabled(Language.PYTHON, true)
+        LanguageEnablement.setEnabled(setOf(Language.PYTHON), true)
 
-        assertThat(globalSettings.isEnabledLanguagesCustomized).isTrue()
-        assertThat(globalSettings.enabledLanguages).containsExactlyInAnyOrder(Language.SECRETS, Language.PYTHON)
+        assertThat(globalSettings.enabledLanguageNames).containsExactly("PYTHON", "SECRETS")
         assertThat(LanguageEnablement.current()).containsExactlyInAnyOrder(Language.SECRETS, Language.PYTHON)
     }
 
     @Test
     fun should_save_a_language_turned_off() {
-        globalSettings.enabledLanguages = setOf(Language.SECRETS, Language.PYTHON)
+        globalSettings.enabledLanguageNames = listOf("PYTHON", "SECRETS")
 
-        LanguageEnablement.setEnabled(Language.PYTHON, false)
+        LanguageEnablement.setEnabled(setOf(Language.PYTHON), false)
 
-        assertThat(globalSettings.enabledLanguages).containsExactly(Language.SECRETS)
+        assertThat(globalSettings.enabledLanguageNames).containsExactly("SECRETS")
+    }
+
+    @Test
+    fun should_save_the_defaults_explicitly_once_the_user_changes_the_selection() {
+        globalSettings.enabledLanguageNames = null
+        val defaults = EnabledLanguages.defaultEnabledLanguages()
+
+        LanguageEnablement.setEnabled(setOf(Language.PYTHON), true)
+        LanguageEnablement.setEnabled(setOf(Language.PYTHON), false)
+
+        assertThat(globalSettings.enabledLanguageNames).isNotNull
+        assertThat(LanguageEnablement.current()).isEqualTo(defaults)
+    }
+
+    @Test
+    fun should_keep_following_the_defaults_when_the_selection_does_not_change() {
+        globalSettings.enabledLanguageNames = null
+
+        val changed = LanguageEnablement.select(globalSettings, EnabledLanguages.defaultEnabledLanguages())
+
+        assertThat(changed).isFalse()
+        assertThat(globalSettings.enabledLanguageNames).isNull()
     }
 
     @Test
     fun should_ignore_a_saved_language_that_standalone_mode_does_not_support() {
-        globalSettings.enabledLanguages = setOf(Language.SECRETS, Language.COBOL)
+        globalSettings.enabledLanguageNames = listOf("COBOL", "SECRETS")
+
+        assertThat(LanguageEnablement.current()).containsExactly(Language.SECRETS)
+    }
+
+    @Test
+    fun should_ignore_a_saved_language_that_no_longer_exists() {
+        globalSettings.enabledLanguageNames = listOf("REMOVED_LANGUAGE", "SECRETS")
 
         assertThat(LanguageEnablement.current()).containsExactly(Language.SECRETS)
     }
 
     @Test
     fun should_not_save_a_language_that_standalone_mode_does_not_support() {
-        globalSettings.enabledLanguages = setOf(Language.SECRETS)
+        globalSettings.enabledLanguageNames = listOf("SECRETS")
 
-        LanguageEnablement.setEnabled(Language.COBOL, true)
+        LanguageEnablement.setEnabled(setOf(Language.COBOL), true)
 
-        assertThat(globalSettings.enabledLanguages).containsExactly(Language.SECRETS)
+        assertThat(globalSettings.enabledLanguageNames).containsExactly("SECRETS")
     }
 }
