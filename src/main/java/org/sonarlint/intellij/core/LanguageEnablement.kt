@@ -45,10 +45,8 @@ object LanguageEnablement {
 
     fun selection(settings: SonarLintGlobalSettings): Set<Language> {
         val names = settings.enabledLanguageNames ?: return EnabledLanguages.defaultEnabledLanguages()
-        val languages = EnumSet.noneOf(Language::class.java)
-        names.mapNotNullTo(languages) { name -> Language.entries.firstOrNull { it.name == name } }
-        languages.retainAll(EnabledLanguages.supportedLanguagesInStandaloneMode)
-        return languages
+        val supported = EnabledLanguages.supportedLanguagesInStandaloneMode
+        return supported.filterTo(EnumSet.noneOf(Language::class.java)) { it.name in names }
     }
 
     /**
