@@ -140,8 +140,6 @@ class EnabledLanguagesTableModel(
         return language in baseline
     }
 
-    fun currentStatuses(): List<PluginStatusDto> = rows
-
     private fun isToggleable(row: PluginStatusDto): Boolean {
         return row.language != null && !isConnectedOnly(row) && row.state != PluginStateDto.PREMIUM && row.state != PluginStateDto.UNSUPPORTED
     }

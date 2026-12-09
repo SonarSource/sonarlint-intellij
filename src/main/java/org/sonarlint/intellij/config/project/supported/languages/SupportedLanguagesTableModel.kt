@@ -32,8 +32,6 @@ class SupportedLanguagesTableModel(private val rows: List<PluginStatusDto>) : Ab
         SOURCE("Source"),
     }
 
-    fun currentStatuses(): List<PluginStatusDto> = rows
-
     override fun getRowCount(): Int = rows.size
 
     override fun getColumnCount(): Int = Column.values().size
