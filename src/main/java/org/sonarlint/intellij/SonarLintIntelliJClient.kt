@@ -955,6 +955,8 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     ) {
         val module = findModule(configurationScopeId)
         val project = module?.project ?: BackendService.findProject(configurationScopeId) ?: return
+        // Findings can arrive after the project closed. Getting a project service then would try to create it in a disposed container.
+        if (project.isDisposed) return
         val runningAnalysis = analysisId?.let { getService(project, RunningAnalysesTracker::class.java).getById(it) }
         getService(project, NewCodePeriodCache::class.java).refreshAsync()
 
@@ -974,6 +976,8 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     ) {
         val module = findModule(configurationScopeId)
         val project = module?.project ?: BackendService.findProject(configurationScopeId) ?: return
+        // Findings can arrive after the project closed. Getting a project service then would try to create it in a disposed container.
+        if (project.isDisposed) return
         val runningAnalysis = analysisId?.let { getService(project, RunningAnalysesTracker::class.java).getById(it) }
         getService(project, NewCodePeriodCache::class.java).refreshAsync()
 
