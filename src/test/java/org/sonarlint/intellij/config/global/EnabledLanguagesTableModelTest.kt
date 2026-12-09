@@ -35,11 +35,8 @@ class EnabledLanguagesTableModelTest {
     fun `a language enabled by default can be turned off without moving`() {
         val secrets = status(Language.SECRETS, PluginStateDto.ACTIVE, "Secrets")
         val python = status(Language.PYTHON, PluginStateDto.DISABLED, "Python")
-        val model = EnabledLanguagesTableModel(
-            listOf(python, secrets),
-            EnumSet.of(Language.SECRETS),
-            EnumSet.of(Language.SECRETS),
-        )
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), EnumSet.of(Language.SECRETS))
+        model.setStatuses(listOf(python, secrets))
 
         assertThat(names(model)).containsExactly("Secrets", "Python")
         assertThat(model.isCellEditable(0, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isTrue()
@@ -58,35 +55,35 @@ class EnabledLanguagesTableModelTest {
     }
 
     @Test
-    fun `selected languages come first in the order captured when the model is built`() {
-        val model = EnabledLanguagesTableModel(
-            listOf(
-                status(Language.PYTHON, PluginStateDto.ACTIVE, "Python"),
-                status(Language.TEXT, PluginStateDto.ACTIVE, "Text"),
-                status(Language.SECRETS, PluginStateDto.ACTIVE, "Secrets"),
-                status(Language.C, PluginStateDto.ACTIVE, "C"),
-                status(Language.CPP, PluginStateDto.ACTIVE, "C++"),
-            ),
-            EnumSet.of(Language.PYTHON, Language.TEXT, Language.SECRETS),
-            EnumSet.of(Language.TEXT, Language.SECRETS),
+    fun `saved languages come first and keep their place when statuses change`() {
+        val statuses = listOf(
+            status(Language.PYTHON, PluginStateDto.ACTIVE, "Python"),
+            status(Language.TEXT, PluginStateDto.ACTIVE, "Text"),
+            status(Language.SECRETS, PluginStateDto.ACTIVE, "Secrets"),
+            status(Language.C, PluginStateDto.ACTIVE, "C"),
+            status(Language.CPP, PluginStateDto.ACTIVE, "C++"),
         )
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), EnumSet.of(Language.TEXT, Language.SECRETS))
+        model.setStatuses(statuses)
+        model.setValueAt(true, row(model, "Python"), EnabledLanguagesTableModel.Column.ENABLED.ordinal)
+
+        model.setStatuses(statuses)
 
         assertThat(names(model)).containsExactly("Secrets", "Text", "C", "C++", "Python")
+        assertThat(model.selectedLanguages()).containsExactlyInAnyOrder(Language.PYTHON, Language.TEXT, Language.SECRETS)
     }
 
     @Test
     fun `languages available only in connected mode stay at the bottom`() {
-        val model = EnabledLanguagesTableModel(
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.C, Language.PYTHON, Language.TEXT), EnumSet.of(Language.TEXT))
+        model.setStatuses(
             listOf(
                 status(Language.SHELL, PluginStateDto.DISABLED, "Shell"),
                 status(Language.PYTHON, PluginStateDto.DISABLED, "Python"),
                 status(Language.AZUREPIPELINES, PluginStateDto.PREMIUM, "Azure Pipelines"),
                 status(Language.TEXT, PluginStateDto.ACTIVE, "Text"),
                 status(Language.C, PluginStateDto.DISABLED, "C"),
-            ),
-            EnumSet.of(Language.TEXT),
-            EnumSet.of(Language.TEXT),
-            EnumSet.of(Language.C, Language.PYTHON, Language.TEXT),
+            )
         )
 
         assertThat(names(model)).containsExactly("Text", "C", "Python", "Azure Pipelines", "Shell")

@@ -27,20 +27,22 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
+/**
+ * Rows of the enabled languages tab, with one selection state:
+ * - [saved] is the selection in the settings when the tab was loaded. It orders the rows, so that a row does not move
+ *   when toggled, and tells which checkboxes are pending changes;
+ * - [checked] is what the checkboxes show: the saved selection plus the user's edits. It survives [setStatuses].
+ *
+ * @param standaloneLanguages languages that standalone mode supports. The other rows are only available in connected mode.
+ */
 class EnabledLanguagesTableModel(
-    statuses: List<PluginStatusDto>,
-    private val baseline: Set<Language>,
-    private val selectedAtBuild: Set<Language>,
-    standaloneCatalog: Set<Language>? = null,
+    private val standaloneLanguages: Set<Language>,
+    private val saved: Set<Language>,
 ) : AbstractTableModel() {
 
-    private val standaloneLanguages: Set<Language> = standaloneCatalog ?: EnumSet.allOf(Language::class.java)
+    private val checked: MutableSet<Language> = EnumSet.noneOf(Language::class.java).apply { addAll(saved) }
 
-    private val rows: List<PluginStatusDto> = statuses.sortedWith(
-        compareBy<PluginStatusDto> { isConnectedOnly(it) }
-            .thenBy { it.language !in selectedAtBuild }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.pluginName.orEmpty() },
-    )
+    private var rows: List<PluginStatusDto> = emptyList()
 
     enum class Column(val header: String) {
         ENABLED("Enabled"),
@@ -48,7 +50,14 @@ class EnabledLanguagesTableModel(
         STATUS("Status"),
     }
 
-    private val pendingEnabled = mutableMapOf<Language, Boolean>()
+    fun setStatuses(statuses: List<PluginStatusDto>) {
+        rows = statuses.sortedWith(
+            compareBy<PluginStatusDto> { isConnectedOnly(it) }
+                .thenBy { it.language !in saved }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.pluginName.orEmpty() },
+        )
+        fireTableDataChanged()
+    }
 
     override fun getRowCount(): Int = rows.size
 
@@ -85,21 +94,18 @@ class EnabledLanguagesTableModel(
         if (!isToggleable(rows[rowIndex])) {
             return
         }
-        pendingEnabled[language] = aValue
+        if (aValue) {
+            checked.add(language)
+        } else {
+            checked.remove(language)
+        }
         fireTableRowsUpdated(rowIndex, rowIndex)
     }
 
     fun selectedLanguages(): Set<Language> {
         val selected = EnumSet.noneOf(Language::class.java)
-        selected.addAll(baseline)
-        rows.forEach { row ->
-            val language = row.language ?: return@forEach
-            if (isChecked(row)) {
-                selected.add(language)
-            } else {
-                selected.remove(language)
-            }
-        }
+        selected.addAll(checked)
+        rows.filter { isConnectedOnly(it) }.forEach { row -> row.language?.let { selected.remove(it) } }
         return selected
     }
 
@@ -114,7 +120,7 @@ class EnabledLanguagesTableModel(
 
     private fun displayedState(row: PluginStatusDto): PluginStateDto {
         val language = row.language
-        if (language != null && language !in selectedAtBuild && row.state != PluginStateDto.PREMIUM && row.state != PluginStateDto.UNSUPPORTED) {
+        if (language != null && language !in saved && row.state != PluginStateDto.PREMIUM && row.state != PluginStateDto.UNSUPPORTED) {
             return PluginStateDto.DISABLED
         }
         return row.state
@@ -122,11 +128,11 @@ class EnabledLanguagesTableModel(
 
     private fun pendingChange(row: PluginStatusDto): PendingLanguageChange? {
         val language = row.language ?: return null
-        val checked = isChecked(row)
-        val saved = language in selectedAtBuild
+        val isOn = isChecked(row)
+        val wasSaved = language in saved
         return when {
-            checked && !saved -> PendingLanguageChange.WILL_ENABLE
-            !checked && saved -> PendingLanguageChange.WILL_DISABLE
+            isOn && !wasSaved -> PendingLanguageChange.WILL_ENABLE
+            !isOn && wasSaved -> PendingLanguageChange.WILL_DISABLE
             else -> null
         }
     }
@@ -136,8 +142,7 @@ class EnabledLanguagesTableModel(
         if (isConnectedOnly(row)) {
             return false
         }
-        pendingEnabled[language]?.let { return it }
-        return language in baseline
+        return language in checked
     }
 
     private fun isToggleable(row: PluginStatusDto): Boolean {
