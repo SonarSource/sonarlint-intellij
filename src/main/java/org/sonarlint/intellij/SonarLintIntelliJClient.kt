@@ -40,6 +40,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.project.guessModuleDir
 import com.intellij.openapi.project.guessProjectDir
+import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.roots.TestSourcesFilter.isTestSources
 import com.intellij.openapi.ui.MessageDialogBuilder
 import com.intellij.openapi.vfs.VirtualFile
@@ -174,6 +176,7 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
 import java.net.URL
+import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.security.cert.CertificateException
@@ -1016,27 +1019,33 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         val project = BackendService.findProject(configurationScopeId)
 
         if (project != null) {
-            project.guessProjectDir()?.let {
-                return Paths.get(it.path)
-            }
-        } else {
-            findModule(configurationScopeId)?.let { module ->
+            return resolveBaseDir(project.guessProjectDir(), ProjectRootManager.getInstance(project).contentRoots)
+        }
+        findModule(configurationScopeId)?.let { module ->
+            val ideDirectory = if (isRider()) {
                 // In Rider, getRelativePathForAnalysis prioritizes project base dir over module base dir
-                if (isRider()) {
-                    module.project.guessProjectDir()?.let {
-                        return Paths.get(it.path)
-                    }
-                }
+                module.project.guessProjectDir() ?: module.guessModuleDir()
+            } else {
                 // If we don't find a base directory for the module, fallback on the base directory of the project
-                module.guessModuleDir()?.let {
-                    return Paths.get(it.path)
-                } ?: module.project.guessProjectDir()?.let {
-                    return Paths.get(it.path)
-                }
+                module.guessModuleDir() ?: module.project.guessProjectDir()
             }
+            return resolveBaseDir(ideDirectory, ModuleRootManager.getInstance(module).contentRoots)
         }
 
         throw ConfigScopeNotFoundException()
+    }
+
+    /**
+     * Use the IDE directory when it is a real folder. A light test project directory such as `/src` is not on disk,
+     * so analysis then uses the last content root of the same scope that is. When none is on disk, keep the IDE path.
+     */
+    private fun resolveBaseDir(ideDirectory: VirtualFile?, contentRoots: Array<VirtualFile>): Path {
+        val idePath = ideDirectory?.path?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
+            ?: throw ConfigScopeNotFoundException()
+        if (Files.isDirectory(idePath)) {
+            return idePath
+        }
+        return contentRoots.map { Paths.get(it.path) }.lastOrNull { Files.isDirectory(it) } ?: idePath
     }
 
     override fun invalidToken(connectionId: String) {
