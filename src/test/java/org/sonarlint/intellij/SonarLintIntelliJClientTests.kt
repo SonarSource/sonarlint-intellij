@@ -457,18 +457,18 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         performNotificationAction(enableNotification, "Enable")
 
         assertThat(enableNotification.isExpired).isTrue()
-        assertThat(globalSettings.enabledLanguages).contains(Language.PYTHON)
+        assertThat(LanguageEnablement.current()).contains(Language.PYTHON)
         assertThat(globalSettings.isLanguageSuggestionDismissed(Language.PYTHON)).isTrue()
 
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.FILE_OPENED)
         val dismissNotification = projectNotifications.single { !it.isExpired }
-        val enabledBeforeDismiss = globalSettings.enabledLanguages
+        val enabledBeforeDismiss = LanguageEnablement.current()
 
         performNotificationAction(dismissNotification, "Don't ask again")
 
         assertThat(dismissNotification.isExpired).isTrue()
         assertThat(globalSettings.isLanguageSuggestionDismissed(Language.JS)).isTrue()
-        assertThat(globalSettings.enabledLanguages).isEqualTo(enabledBeforeDismiss)
+        assertThat(LanguageEnablement.current()).isEqualTo(enabledBeforeDismiss)
     }
 
     @Test
@@ -531,7 +531,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         startWithoutLanguageSuggestions()
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.PYTHON), LanguageEnablementTrigger.PROJECT_FILES)
         // The user enables Python from the settings, outside the notification
-        LanguageEnablement.setEnabled(Language.PYTHON, true)
+        LanguageEnablement.setEnabled(setOf(Language.PYTHON), true)
 
         client.suggestEnablingLanguages(projectBackendId, setOf(Language.JS), LanguageEnablementTrigger.FILE_OPENED)
 
@@ -809,8 +809,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
      */
     private fun startWithoutLanguageSuggestions() {
         globalSettings.dismissedLanguageSuggestions = emptyList()
-        globalSettings.isEnabledLanguagesCustomized = false
-        globalSettings.enabledLanguageNames = emptyList()
+        globalSettings.enabledLanguageNames = null
     }
 
     private fun performNotificationAction(notification: Notification, actionText: String) {

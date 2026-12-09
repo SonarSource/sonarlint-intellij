@@ -104,10 +104,8 @@ import org.sonarlint.intellij.finding.sca.DependencyRisksCache
 import org.sonarlint.intellij.finding.sca.LocalDependencyRisk
 import org.sonarlint.intellij.fix.ShowFixSuggestion
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
-import org.sonarlint.intellij.core.LanguageEnablement
 import org.sonarlint.intellij.notifications.AnalysisRequirementNotifications.notifyOnceForSkippedPlugins
 import org.sonarlint.intellij.notifications.GenerateTokenAction
-import org.sonarlint.intellij.notifications.OpenEnabledLanguagesSettingsAction
 import org.sonarlint.intellij.notifications.OpenLinkAction
 import org.sonarlint.intellij.notifications.OpenProjectSettingsAction
 import org.sonarlint.intellij.notifications.OpenSupportedLanguagesPanelAction
@@ -155,6 +153,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.http.ProxyDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.http.X509CertificateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.issue.IssueDetailsDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.issue.RaisedIssueDto
+import org.sonarsource.sonarlint.core.rpc.protocol.client.language.LanguageEnablementTrigger
 import org.sonarsource.sonarlint.core.rpc.protocol.client.log.LogLevel
 import org.sonarsource.sonarlint.core.rpc.protocol.client.log.LogParams
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageActionItem
@@ -169,8 +168,6 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.telemetry.TelemetryCli
 import org.sonarsource.sonarlint.core.rpc.protocol.common.ClientFileDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Either
 import org.sonarsource.sonarlint.core.rpc.protocol.common.FlowDto
-import org.sonarsource.sonarlint.core.rpc.protocol.client.language.LanguageEnablementTrigger
-import org.sonarsource.sonarlint.core.client.utils.Language as ClientLanguage
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 import org.sonarsource.sonarlint.core.rpc.protocol.common.SonarCloudRegion
 import org.sonarsource.sonarlint.core.rpc.protocol.common.TextRangeDto
@@ -1008,41 +1005,8 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun suggestEnablingLanguages(configurationScopeId: String, languages: Set<Language>, trigger: LanguageEnablementTrigger) {
-        val project = findModule(configurationScopeId)?.project
-            ?: BackendService.findProject(configurationScopeId) ?: return
-        val notifications = get(project)
-        // The backend only sends languages it has not suggested yet, so keep those of the suggestion still shown,
-        // unless the user has enabled or dismissed them since
-        val enabled = LanguageEnablement.current()
-        val pending = (notifications.pendingLanguageSuggestions() + languages)
-            .filterNot { it in enabled || getGlobalSettings().isLanguageSuggestionDismissed(it) }.toSet()
-        if (pending.isEmpty()) return
-
-        notifications.notifyLanguageSuggestion(
-            pending,
-            languageEnablementTitle(pending),
-            languageEnablementSuggestion(pending),
-            NotificationAction.createSimpleExpiring("Enable") {
-                LanguageEnablement.setEnabled(pending, true)
-                getGlobalSettings().dismissLanguageSuggestions(pending)
-            },
-            OpenEnabledLanguagesSettingsAction(project),
-            NotificationAction.createSimpleExpiring("Don't ask again") {
-                getGlobalSettings().dismissLanguageSuggestions(pending)
-            }
-        )
-    }
-
-    private fun languageEnablementTitle(languages: Set<Language>): String {
-        val languageWord = if (languages.size == 1) "language" else "languages"
-        return "SonarQube for IDE - $languageWord detected"
-    }
-
-    private fun languageEnablementSuggestion(languages: Set<Language>): String {
-        val names = languages.map { ClientLanguage.fromDto(it).label }.sorted()
-        val detected = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
-        val languageWord = if (names.size == 1) "this language" else "these languages"
-        return "We detected the usage of $detected. Would you like to enable $languageWord for analysis?"
+        val project = findModule(configurationScopeId)?.project ?: BackendService.findProject(configurationScopeId) ?: return
+        get(project).suggestEnablingLanguages(languages)
     }
 
     @Throws(ConfigScopeNotFoundException::class)
