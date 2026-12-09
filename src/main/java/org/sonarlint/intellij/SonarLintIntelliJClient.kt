@@ -955,8 +955,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     ) {
         val module = findModule(configurationScopeId)
         val project = module?.project ?: BackendService.findProject(configurationScopeId) ?: return
-        // Findings can arrive after the project closed. Getting a project service then would try to create it in a disposed container.
-        if (project.isDisposed) return
+        if (!canReceiveFindings(project)) return
         val runningAnalysis = analysisId?.let { getService(project, RunningAnalysesTracker::class.java).getById(it) }
         getService(project, NewCodePeriodCache::class.java).refreshAsync()
 
@@ -976,8 +975,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     ) {
         val module = findModule(configurationScopeId)
         val project = module?.project ?: BackendService.findProject(configurationScopeId) ?: return
-        // Findings can arrive after the project closed. Getting a project service then would try to create it in a disposed container.
-        if (project.isDisposed) return
+        if (!canReceiveFindings(project)) return
         val runningAnalysis = analysisId?.let { getService(project, RunningAnalysesTracker::class.java).getById(it) }
         getService(project, NewCodePeriodCache::class.java).refreshAsync()
 
@@ -988,6 +986,12 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
             onTheFlyFindingsHolder.updateViewsWithNewSecurityHotspots(module, hotspotsByFileUri, isIntermediatePublication)
         }
     }
+
+    /**
+     * Findings can arrive after the project closed, or while a light test project is temporarily disposed between tests.
+     * Getting a project service then would fail to create it, and the platform would keep that failure for the project.
+     */
+    private fun canReceiveFindings(project: Project) = !project.isDisposed && project.isInitialized
 
     override fun didSkipLoadingPlugin(
         configurationScopeId: String, language: Language, reason: DidSkipLoadingPluginParams.SkipReason,
