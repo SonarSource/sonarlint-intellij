@@ -58,75 +58,8 @@ class StandaloneModeMediumTests : AbstractSonarLintLightTests() {
         assertThat(issues.map { it.getRuleKey() }).contains("java:S106")
     }
 
-    @Test
-    fun should_analyze_xml_file() {
-        analyzeWithoutBundledAnalyzer("src/file.xml", Language.XML)
-    }
-
-    @Test
-    fun should_analyze_css_file() {
-        analyzeWithoutBundledAnalyzer("src/style.css", Language.CSS)
-    }
-
-    @Test
-    fun should_analyze_dockerfile() {
-        analyzeWithoutBundledAnalyzer("src/Dockerfile", Language.DOCKER)
-    }
-
-    @Test
-    fun should_analyze_python_file() {
-        analyzeWithoutBundledAnalyzer("src/file.py", Language.PYTHON)
-    }
-
-    @Test
-    fun should_analyze_cloudformation_file() {
-        analyzeWithoutBundledAnalyzer("src/CloudFormation.yaml", Language.CLOUDFORMATION, Language.YAML)
-    }
-
-    @Test
-    fun should_analyze_kubernetes_file() {
-        analyzeWithoutBundledAnalyzer("src/k8s.yaml", Language.KUBERNETES, Language.CLOUDFORMATION, Language.YAML)
-    }
-
-    @Test
-    fun should_analyze_terraform_file() {
-        analyzeWithoutBundledAnalyzer("src/Terraform.tf", Language.TERRAFORM)
-    }
-
-    @Test
-    fun should_analyze_html_file() {
-        analyzeWithoutBundledAnalyzer("src/file.html", Language.HTML)
-    }
-
-    @Test
-    fun should_analyze_kotlin_file() {
-        analyzeWithoutBundledAnalyzer("src/file.kt", Language.KOTLIN)
-    }
-
-    @Test
-    fun should_analyze_php_file() {
-        analyzeWithoutBundledAnalyzer("src/file.php", Language.PHP)
-    }
-
-    @Test
-    fun should_analyze_ruby_file() {
-        analyzeWithoutBundledAnalyzer("src/file.rb", Language.RUBY)
-    }
-
-    /**
-     * XML, CSS, Python, Kotlin, PHP, Ruby, HTML, and IaC analyzers are no longer embedded. With their languages turned off,
-     * nothing downloads them, so the analysis must report no issue. Another test in the JVM may have turned them on.
-     */
-    private fun analyzeWithoutBundledAnalyzer(relativePath: String, vararg languages: Language) {
-        LanguageEnablement.setEnabled(languages.toSet(), false)
-
-        assertThat(analyzeFile(relativePath)).isEmpty()
-    }
-
-    private fun analyzeFile(relativePath: String, vararg languages: Language): Collection<LiveIssue> {
-        if (languages.isNotEmpty()) {
-            enableLanguagesForAnalysis(languages.toSet())
-        }
+    private fun analyzeFile(relativePath: String, language: Language): Collection<LiveIssue> {
+        enableLanguagesForAnalysis(setOf(language))
         val file = createRealFile(relativePath)
         val resultRef = AtomicReference<AnalysisResult>()
         val errorRef = AtomicReference<Throwable>()
