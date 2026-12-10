@@ -21,7 +21,6 @@ package org.sonarlint.intellij.config.global
 
 import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.openapi.options.ConfigurationException
-import com.intellij.openapi.project.ProjectManager
 import com.intellij.ui.AnActionButtonRunnable
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -122,9 +121,6 @@ class ConnectionRemovalTests : AbstractSonarLintLightTests() {
     }
 
     private fun bindProject(): ProjectBindingManager {
-        val projectManager = mock<ProjectManager>()
-        whenever(projectManager.openProjects).thenReturn(arrayOf(project))
-        replaceApplicationService(ProjectManager::class.java, projectManager)
         projectSettings.connectionName = connection.name
         val bindingManager = mock<ProjectBindingManager>()
         replaceProjectService(ProjectBindingManager::class.java, bindingManager)

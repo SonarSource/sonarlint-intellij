@@ -85,6 +85,9 @@ import org.sonarlint.intellij.config.global.wizard.ManualServerConnectionCreator
 import org.sonarlint.intellij.connected.SonarProjectBranchCache
 import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.core.BackendService.Companion.findModule
+import org.sonarlint.intellij.core.BackendService.Companion.findUsableProject
+import org.sonarlint.intellij.core.BackendService.Companion.findUsableProjectScope
+import org.sonarlint.intellij.core.BackendService.Companion.isUsable
 import org.sonarlint.intellij.core.ProjectBindingManager
 import org.sonarlint.intellij.documentation.SonarLintDocumentation.Intellij.CONNECTED_MODE_BENEFITS_LINK
 import org.sonarlint.intellij.documentation.SonarLintDocumentation.Intellij.CONNECTED_MODE_SETUP_LINK
@@ -204,7 +207,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun suggestBinding(suggestionsByConfigScopeId: Map<String, List<BindingSuggestionDto>>) {
-        suggestionsByConfigScopeId.forEach { (configScopeId, suggestions) -> suggestAutoBind(findProject(configScopeId), suggestions) }
+        suggestionsByConfigScopeId.forEach { (configScopeId, suggestions) -> suggestAutoBind(findUsableProjectScope(configScopeId), suggestions) }
     }
 
     /**
@@ -222,9 +225,9 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         // It was decided to only handle the case where there is only one notification per configuration scope
         // A future improvement could allow the user to choose its preferred binding
         val clientSuggestions = suggestionsByConfigScope.filter { (_, suggestions) -> suggestions.size == 1 }.mapNotNull { (configScopeId, suggestions) ->
-            findProject(configScopeId)?.let { ClientBindingSuggestion(configScopeId, it, null, suggestions.first()) } ?:
+            BackendService.findProject(configScopeId)?.let { ClientBindingSuggestion(configScopeId, it, null, suggestions.first()) } ?:
             findModule(configScopeId)?.let { ClientBindingSuggestion(configScopeId, it.project, it, suggestions.first()) }
-        }
+        }.filter { isUsable(it.project) }
 
         val moduleSuggestionsPerProject = clientSuggestions.groupBy { it.project }
 
@@ -266,11 +269,6 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
                 BindingSuggestion(it.connectionId, it.sonarProjectKey, it.sonarProjectName, it.origin)
             })
         }
-    }
-
-    private fun findProject(configScopeId: String): Project? {
-        // XXX modules?
-        return ProjectManager.getInstance().openProjects.find { configScopeId == BackendService.projectId(it) }
     }
 
     override fun openUrlInBrowser(url: URL) {
@@ -320,7 +318,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         val configScopeId = params.configScopeId
 
         configScopeId?.let {
-            val project = findModule(configScopeId)?.project ?: BackendService.findProject(configScopeId)
+            val project = findUsableProject(configScopeId)
             project?.let {
                 val console: SonarLintConsole = getService(project, SonarLintConsole::class.java)
                 logProjectLevel(params.level, params.toString(), console)
@@ -359,8 +357,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
 
 
     override fun showSoonUnsupportedMessage(params: ShowSoonUnsupportedMessageParams) {
-        val project = findModule(params.configurationScopeId)?.project
-            ?: BackendService.findProject(params.configurationScopeId) ?: return
+        val project = findUsableProject(params.configurationScopeId) ?: return
         showOneTimeBalloon(project, params.text, params.doNotShowAgainId, OpenLinkAction(SUPPORT_POLICY_LINK, "Learn more"))
     }
 
@@ -381,7 +378,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
 
     override fun showSmartNotification(params: ShowSmartNotificationParams) {
         val projects = params.scopeIds.mapNotNull {
-            findModule(it)?.project ?: BackendService.findProject(it)
+            findUsableProject(it)
         }.toSet()
         projects.map { get(it).handle(params) }
     }
@@ -421,7 +418,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun showFixSuggestion(configurationScopeId: String, issueKey: String, fixSuggestion: FixSuggestionDto) {
-        val project = findModule(configurationScopeId)?.project ?: BackendService.findProject(configurationScopeId)
+        val project = findUsableProject(configurationScopeId)
         ?: throw IllegalStateException("Unable to find project with id '$configurationScopeId'")
 
         val file = tryFindFile(project, fixSuggestion.fileEdit().idePath())
@@ -444,7 +441,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         configScopeId: String, filePath: Path, findingKey: String, ruleKey: String,
         textRange: TextRangeDto, codeSnippet: String?, type: Class<T>, flows: List<FlowDto>, flowMessage: String,
     ) {
-        val project = findModule(configScopeId)?.project ?: BackendService.findProject(configScopeId)
+        val project = findUsableProject(configScopeId)
         ?: throw IllegalStateException("Unable to find project with id '$configScopeId'")
         if (!project.isDisposed) {
             get(project).expireCurrentFindingNotificationIfNeeded()
@@ -562,7 +559,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         val projectKey = params.projectKey
         val configScopeId = params.configScopeId
         val project: Project? = configScopeId?.let {
-            findModule(it)?.project ?: findProject(it)
+            findUsableProject(it)
         }
 
         return if (project == null) {
@@ -669,7 +666,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         val projectToModulesMap = configurationScopeIds
             .mapNotNull { configScopeId ->
                 val module = findModule(configScopeId)
-                val project = module?.project ?: findProject(configScopeId)
+                val project = findUsableProject(configScopeId)
                 if (project != null) project to module else null
             }
             .groupBy({ it.first }, { it.second }) // Group by project, collecting modules into a list
@@ -700,17 +697,12 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     ): String? {
         val matchStart = System.currentTimeMillis()
         val repositoriesEPs = VcsRepoProvider.EP_NAME.extensionList
+        val project = findUsableProject(configurationScopeId) ?: return null
         val repositories = findModule(configurationScopeId)?.let { module ->
             matchSonarModule(module, repositoriesEPs)
-        } ?: run {
-            BackendService.findProject(configurationScopeId)?.let { project ->
-                matchSonarProject(project, repositoriesEPs)
-            }
-        } ?: return null
+        } ?: matchSonarProject(project, repositoriesEPs) ?: return null
         val repo = repositories.first()
 
-        val project = findModule(configurationScopeId)?.project
-            ?: BackendService.findProject(configurationScopeId) ?: return null
         val resultFuture = CompletableFuture<String>()
         ProgressManager.getInstance().run(object : Task.Backgroundable(
             project,
@@ -786,20 +778,20 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun didChangeMatchedSonarProjectBranch(configScopeId: String, newMatchedBranchName: String) {
+        val project = findUsableProject(configScopeId) ?: return
         val module = findModule(configScopeId)
         if (module != null) {
-            getService(module.project, SonarProjectBranchCache::class.java).setMatchedBranch(module, newMatchedBranchName)
+            getService(project, SonarProjectBranchCache::class.java).setMatchedBranch(module, newMatchedBranchName)
         } else {
-            val project = findProject(configScopeId) ?: return
             getService(project, SonarProjectBranchCache::class.java).setMatchedBranch(project, newMatchedBranchName)
         }
     }
 
     override fun listFiles(configScopeId: String): List<ClientFileDto> {
-        val project = findModule(configScopeId)?.project ?: findProject(configScopeId)
+        val project = findUsableProject(configScopeId)
 
         val timeStart = System.currentTimeMillis()
-        val listClientFiles = findModule(configScopeId)?.let { module ->
+        val listClientFiles = project?.let { findModule(configScopeId) }?.let { module ->
             listModuleFiles(module, configScopeId)
         } ?: project?.let { foundProject ->
             val listProjectFiles = listProjectFiles(foundProject, configScopeId)
@@ -924,7 +916,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         configurationScopeId: String, closedTaintVulnerabilityIds: Set<UUID>, addedTaintVulnerabilities: List<TaintVulnerabilityDto>,
         updatedTaintVulnerabilities: List<TaintVulnerabilityDto>,
     ) {
-        val project = findProject(configurationScopeId) ?: return
+        val project = findUsableProjectScope(configurationScopeId) ?: return
         val taintVulnerabilityMatcher = TaintVulnerabilityMatcher(project)
         val (locallyMatchedAddedTaintVulnerabilities, locallyMatchedUpdatedTaintVulnerabilities) = computeReadActionSafely(project) {
             addedTaintVulnerabilities.map { taintVulnerabilityMatcher.match(it) } to updatedTaintVulnerabilities.map { taintVulnerabilityMatcher.match(it) }
@@ -940,7 +932,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         addedDependencyRisks: List<DependencyRiskDto>,
         updatedDependencyRisks: List<DependencyRiskDto>
     ) {
-        val project = findProject(configurationScopeId) ?: return
+        val project = findUsableProjectScope(configurationScopeId) ?: return
         val added = addedDependencyRisks.map { LocalDependencyRisk(it) }
         val updated = updatedDependencyRisks.map { LocalDependencyRisk(it) }
         getService(project, DependencyRisksCache::class.java).update(closedDependencyRiskIds, added, updated)
@@ -954,8 +946,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         analysisId: UUID?,
     ) {
         val module = findModule(configurationScopeId)
-        val project = module?.project ?: BackendService.findProject(configurationScopeId) ?: return
-        if (!canReceiveFindings(project)) return
+        val project = findUsableProject(configurationScopeId) ?: return
         val runningAnalysis = analysisId?.let { getService(project, RunningAnalysesTracker::class.java).getById(it) }
         getService(project, NewCodePeriodCache::class.java).refreshAsync()
 
@@ -974,8 +965,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         analysisId: UUID?,
     ) {
         val module = findModule(configurationScopeId)
-        val project = module?.project ?: BackendService.findProject(configurationScopeId) ?: return
-        if (!canReceiveFindings(project)) return
+        val project = findUsableProject(configurationScopeId) ?: return
         val runningAnalysis = analysisId?.let { getService(project, RunningAnalysesTracker::class.java).getById(it) }
         getService(project, NewCodePeriodCache::class.java).refreshAsync()
 
@@ -987,25 +977,17 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         }
     }
 
-    /**
-     * Findings can arrive after the project closed, or while a light test project is temporarily disposed between tests.
-     * Getting a project service then would fail to create it, and the platform would keep that failure for the project.
-     */
-    private fun canReceiveFindings(project: Project) = !project.isDisposed && project.isInitialized
-
     override fun didSkipLoadingPlugin(
         configurationScopeId: String, language: Language, reason: DidSkipLoadingPluginParams.SkipReason,
         minVersion: String, currentVersion: String?,
     ) {
-        val project = findModule(configurationScopeId)?.project
-            ?: BackendService.findProject(configurationScopeId) ?: return
+        val project = findUsableProject(configurationScopeId) ?: return
 
         notifyOnceForSkippedPlugins(project, language, reason, minVersion, currentVersion)
     }
 
     override fun didDetectSecret(configurationScopeId: String) {
-        val project = findModule(configurationScopeId)?.project
-            ?: BackendService.findProject(configurationScopeId) ?: return
+        val project = findUsableProject(configurationScopeId) ?: return
 
         if (getGlobalSettings().isSecretsNeverBeenAnalysed) {
             get(project).sendNotification()
@@ -1016,8 +998,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     override fun promoteExtraEnabledLanguagesInConnectedMode(configurationScopeId: String, languagesToPromote: Set<Language>) {
         if (languagesToPromote.isEmpty()) return
 
-        val project = findModule(configurationScopeId)?.project
-            ?: BackendService.findProject(configurationScopeId) ?: return
+        val project = findUsableProject(configurationScopeId) ?: return
 
         getService(project, PromotionProvider::class.java).processExtraLanguagePromotion(languagesToPromote)
     }
@@ -1027,7 +1008,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         val project = BackendService.findProject(configurationScopeId)
 
         if (project != null) {
-            return resolveBaseDir(project.guessProjectDir(), ProjectRootManager.getInstance(project).contentRoots)
+            return resolveBaseDir(project, project.guessProjectDir()) { ProjectRootManager.getInstance(project).contentRoots }
         }
         findModule(configurationScopeId)?.let { module ->
             val ideDirectory = if (isRider()) {
@@ -1037,23 +1018,26 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
                 // If we don't find a base directory for the module, fallback on the base directory of the project
                 module.guessModuleDir() ?: module.project.guessProjectDir()
             }
-            return resolveBaseDir(ideDirectory, ModuleRootManager.getInstance(module).contentRoots)
+            return resolveBaseDir(module.project, ideDirectory) { ModuleRootManager.getInstance(module).contentRoots }
         }
 
         throw ConfigScopeNotFoundException()
     }
 
     /**
-     * Use the IDE directory when it is a real folder. A light test project directory such as `/src` is not on disk,
-     * so analysis then uses the last content root of the same scope that is. When none is on disk, keep the IDE path.
+     * Use the IDE directory when it is a folder on disk. A light test project directory such as `/src` is not, so the last
+     * content root of the same scope that is on disk is used instead. Content roots are only read in that case.
+     * When none is on disk, keep the IDE directory.
      */
-    private fun resolveBaseDir(ideDirectory: VirtualFile?, contentRoots: Array<VirtualFile>): Path {
-        val idePath = ideDirectory?.path?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
-            ?: throw ConfigScopeNotFoundException()
-        if (Files.isDirectory(idePath)) {
+    internal fun resolveBaseDir(project: Project, ideDirectory: VirtualFile?, contentRoots: () -> Array<VirtualFile>): Path {
+        val idePath = ideDirectory?.takeIf { it.path.isNotBlank() }?.let { Paths.get(it.path) }
+        if (idePath != null && Files.isDirectory(idePath)) {
             return idePath
         }
-        return contentRoots.map { Paths.get(it.path) }.lastOrNull { Files.isDirectory(it) } ?: idePath
+        val rootPaths = computeReadActionSafely(project) {
+            contentRoots().filter { it.isInLocalFileSystem }.map { Paths.get(it.path) }
+        }
+        return rootPaths?.lastOrNull { Files.isDirectory(it) } ?: idePath ?: throw ConfigScopeNotFoundException()
     }
 
     override fun invalidToken(connectionId: String) {
@@ -1073,7 +1057,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun getInferredAnalysisProperties(configurationScopeId: String, filesToAnalyze: List<URI>): Map<String, String> {
-        val module = findModule(configurationScopeId) ?: return emptyMap
+        val module = findUsableProject(configurationScopeId)?.let { findModule(configurationScopeId) } ?: return emptyMap
         val console = getService(module.project, SonarLintConsole::class.java)
         val contributedConfigurations = getConfigurationFromConfiguratorEP(module, filesToAnalyze, console)
         return collectContributedExtraProperties(module, console, contributedConfigurations)
@@ -1086,7 +1070,7 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         if (configScopeId == null) {
             return
         }
-        val project = findProject(configScopeId) ?: return
+        val project = findUsableProjectScope(configScopeId) ?: return
 
         val failedPluginNames = pluginStatuses
             .filter { it.state == PluginStateDto.FAILED }
@@ -1110,11 +1094,9 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun getFileExclusions(configurationScopeId: String): Set<String> {
-        return findModule(configurationScopeId)?.let { module ->
-            getService(module.project, LocalFileExclusions::class.java).projectExclusions + getGlobalSettings().fileExclusions.toSet()
-        } ?: findProject(configurationScopeId)?.let { project ->
+        return findUsableProject(configurationScopeId)?.let { project ->
             getService(project, LocalFileExclusions::class.java).projectExclusions + getGlobalSettings().fileExclusions.toSet()
-        } ?: return getGlobalSettings().fileExclusions.toSet()
+        } ?: getGlobalSettings().fileExclusions.toSet()
     }
 
 }

@@ -1155,6 +1155,11 @@ class BackendService : Disposable {
             return (findModule(configScopeId)?.project ?: findProject(configScopeId))?.takeIf { isUsable(it) }
         }
 
+        /** Like [findUsableProject], but only for the scope of the project itself: a module scope gives nothing. */
+        fun findUsableProjectScope(configScopeId: String): Project? {
+            return findProject(configScopeId)?.takeIf { isUsable(it) }
+        }
+
         fun isUsable(project: Project): Boolean = !project.isDisposed && project.isInitialized
     }
 

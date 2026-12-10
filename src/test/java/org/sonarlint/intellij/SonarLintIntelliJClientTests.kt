@@ -22,6 +22,7 @@ package org.sonarlint.intellij
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.guessModuleDir
 import com.intellij.openapi.project.guessProjectDir
+import com.intellij.openapi.vfs.LocalFileSystem
 import java.nio.file.Paths
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
@@ -439,6 +441,30 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
+    fun should_use_the_ide_directory_when_it_is_a_folder_on_disk_without_reading_content_roots() {
+        val folder = analysisSourceRoot()
+        val ideDirectory = runFixtureIo { LocalFileSystem.getInstance().refreshAndFindFileByNioFile(folder) }
+
+        val baseDir = client.resolveBaseDir(project, ideDirectory) { throw AssertionError("content roots must not be read") }
+
+        assertThat(baseDir.toRealPath()).isEqualTo(folder.toRealPath())
+    }
+
+    @Test
+    fun should_fall_back_to_the_ide_directory_when_no_content_root_is_on_disk() {
+        val ideDirectory = project.guessProjectDir()!!
+
+        val baseDir = client.resolveBaseDir(project, ideDirectory) { emptyArray() }
+
+        assertThat(baseDir).isEqualTo(Paths.get(ideDirectory.path))
+    }
+
+    @Test
+    fun should_not_find_a_basedir_without_ide_directory_nor_content_root() {
+        Assertions.assertThrows(ConfigScopeNotFoundException::class.java) { client.resolveBaseDir(project, null) { emptyArray() } }
+    }
+
+    @Test
     fun should_not_find_unknown_config_scope_basedir() {
         Assertions.assertThrows(ConfigScopeNotFoundException::class.java) { client.getBaseDir("unknownId") }
     }
@@ -515,6 +541,16 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         val updatedRisks = emptyList<DependencyRiskDto>()
 
         assertDoesNotThrow { client.didChangeDependencyRisks("unknown-project-id", closedRiskIds, addedRisks, updatedRisks) }
+    }
+
+    @Test
+    fun should_ignore_dependency_risks_changes_of_a_module_scope() {
+        val risksCache = mock(DependencyRisksCache::class.java)
+        replaceProjectService(DependencyRisksCache::class.java, risksCache)
+
+        client.didChangeDependencyRisks(BackendService.moduleId(module), emptySet(), listOf(aDependencyRiskDto(DependencyRiskDto.Status.OPEN, listOf())), emptyList())
+
+        verifyNoInteractions(risksCache)
     }
 
     @Test
