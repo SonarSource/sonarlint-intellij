@@ -63,12 +63,9 @@ object EnabledLanguages {
     )
     @JvmStatic
     fun getEmbeddedPluginsForConnectedMode(): Map<String, Path> {
-        val embeddedPlugins = mutableMapOf<String, Path>()
         // Java is standalone-only. OmniSharp is the only other analyzer still shipped in the plugin.
-        findEmbeddedPlugin(getPluginsDir(), "sonarlint-omnisharp-plugin-*.jar", "OmniSharp")?.let {
-            embeddedPlugins.put("omnisharp", it)
-        }
-        return embeddedPlugins
+        return findEmbeddedPlugin(getPluginsDir(), "sonarlint-omnisharp-plugin-*.jar", "OmniSharp")?.let { mapOf("omnisharp" to it) }
+            ?: emptyMap()
     }
 
     @JvmStatic
@@ -129,8 +126,7 @@ object EnabledLanguages {
     @JvmStatic
     @Throws(IOException::class)
     fun findEmbeddedPlugins(): Set<Path> {
-        val plugins = getPluginsUrls(getPluginsDir()).toMutableSet()
-        return plugins
+        return findFilesInDir(getPluginsDir(), "*.jar", "Found plugin: ")
     }
 
     private fun getPluginsDir(): Path {
@@ -146,11 +142,6 @@ object EnabledLanguages {
         } catch (e: Exception) {
             throw IllegalStateException(e)
         }
-    }
-
-    @Throws(IOException::class)
-    private fun getPluginsUrls(pluginsDir: Path): Set<Path> {
-        return findFilesInDir(pluginsDir, "*.jar", "Found plugin: ")
     }
 
     @Throws(IOException::class)
