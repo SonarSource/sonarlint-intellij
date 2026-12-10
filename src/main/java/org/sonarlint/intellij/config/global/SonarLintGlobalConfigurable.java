@@ -41,7 +41,6 @@ import org.sonarlint.intellij.analysis.AnalysisSubmitter;
 import org.sonarlint.intellij.config.global.credentials.CredentialsService;
 import org.sonarlint.intellij.config.global.rules.RuleConfigurationPanel;
 import org.sonarlint.intellij.core.BackendService;
-import org.sonarlint.intellij.core.LanguageEnablement;
 import org.sonarlint.intellij.messages.GlobalConfigurationListener;
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry;
 
@@ -87,7 +86,6 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
     var telemetry = getService(SonarLintTelemetry.class);
     final boolean exclusionsModified = exclusions.isModified(currentSettings);
     final boolean autoTriggerModified = globalPanel.isAutoTriggerModified(currentSettings);
-    final boolean languagesModified = enabledLanguagesPanel.isModified(currentSettings);
 
     var newSettings = new SonarLintGlobalSettings(currentSettings);
     connectionsPanel.save(newSettings);
@@ -111,9 +109,6 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
       }
       if (autoTriggerModified) {
         getService(BackendService.class).changeAutomaticAnalysisSetting(newSettings.isAutoTrigger());
-      }
-      if (languagesModified) {
-        getService(BackendService.class).setEnabledLanguages(LanguageEnablement.INSTANCE.selection(newSettings));
       }
     });
   }
@@ -195,9 +190,10 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
       rootPanel.setVisible(false);
       rootPanel = null;
     }
+    tabs = null;
     connectionsPanel = null;
     if (enabledLanguagesPanel != null) {
-      enabledLanguagesPanel.dispose();
+      Disposer.dispose(enabledLanguagesPanel);
       enabledLanguagesPanel = null;
     }
     about = null;
@@ -245,7 +241,9 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
   }
 
   public void selectEnabledLanguagesTab() {
-    tabs.setSelectedComponent(enabledLanguagesPanel.getComponent());
+    if (tabs != null) {
+      tabs.setSelectedComponent(enabledLanguagesPanel.getComponent());
+    }
   }
 
   public void selectRule(String ruleKey) {
