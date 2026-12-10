@@ -19,21 +19,19 @@
  */
 package org.sonarlint.intellij.config.languages
 
+import com.intellij.ui.ColoredTableCellRenderer
 import com.intellij.ui.JBColor
+import com.intellij.ui.SimpleTextAttributes
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import java.awt.Color
 import java.awt.Component
 import java.awt.Graphics
 import java.awt.Graphics2D
+import java.awt.Point
 import java.awt.RenderingHints
-import javax.swing.BoxLayout
 import javax.swing.Icon
-import javax.swing.JLabel
-import javax.swing.JPanel
 import javax.swing.JTable
-import javax.swing.SwingConstants
-import javax.swing.table.TableCellRenderer
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 
 private val COLOR_GREEN = JBColor(Color(34, 139, 34), Color(80, 200, 80))
@@ -42,6 +40,9 @@ private val COLOR_RED = JBColor(Color(180, 30, 30), Color(230, 80, 80))
 private val COLOR_YELLOW = JBColor(Color(153, 110, 0), Color(230, 180, 50))
 private const val DOT_SIZE = 8
 private const val DOT_TEXT_GAP = 10
+private const val CELL_PADDING = 8
+private const val RETRY_TAG = "retry"
+private const val RETRY_LABEL = "Retry"
 
 internal fun statusColor(state: PluginStateDto, defaultForeground: Color): Color = when (state) {
     PluginStateDto.ACTIVE -> COLOR_GREEN
@@ -75,61 +76,48 @@ private class DotIcon(var color: Color) : Icon {
     }
 }
 
-class StatusCellRenderer : TableCellRenderer {
+class StatusCellRenderer : ColoredTableCellRenderer() {
 
     private val dot = DotIcon(JBColor.GRAY)
 
-    private val textLabel = JLabel().apply {
-        horizontalAlignment = SwingConstants.LEFT
-    }
-
-    private val pendingLabel = JLabel().apply {
-        horizontalAlignment = SwingConstants.LEFT
-        isVisible = false
-    }
-
-    private val cell = JPanel().apply {
-        layout = BoxLayout(this, BoxLayout.X_AXIS)
-        isOpaque = true
-        add(textLabel)
-        add(pendingLabel)
-    }
-
-    override fun getTableCellRendererComponent(table: JTable, value: Any?, isSelected: Boolean, hasFocus: Boolean, row: Int, column: Int): Component {
-        val bg = if (isSelected) table.selectionBackground else table.background
-        val fg = if (isSelected) table.selectionForeground else table.foreground
-
-        cell.background = bg
-        cell.border = JBUI.Borders.empty(0, 8)
-        textLabel.toolTipText = null
-        textLabel.text = null
-        textLabel.icon = null
-        pendingLabel.isVisible = false
-        pendingLabel.text = null
-
-        if (value is LanguageStatusCell) {
-            val color = when {
-                isSelected -> fg
-                else -> when (value) {
-                    is LanguageStatusCell.Muted -> UIUtil.getLabelDisabledForeground()
-                    is LanguageStatusCell.Status -> statusColor(value.state, fg)
-                }
-            }
-            dot.color = color
-            textLabel.text = value.label
-            textLabel.foreground = color
-            textLabel.icon = dot
-            textLabel.iconTextGap = JBUI.scale(DOT_TEXT_GAP)
-            if (value is LanguageStatusCell.Status) {
-                value.pendingChange?.let { pending ->
-                    pendingLabel.text = " ${pending.suffix}"
-                    pendingLabel.foreground = if (isSelected) fg else pendingLanguageChangeColor(pending)
-                    pendingLabel.isVisible = true
-                }
+    override fun customizeCellRenderer(table: JTable, value: Any?, selected: Boolean, hasFocus: Boolean, row: Int, column: Int) {
+        ipad = JBUI.insets(0, CELL_PADDING)
+        if (value !is LanguageStatusCell) {
+            return
+        }
+        val foreground = if (selected) table.selectionForeground else table.foreground
+        val color = when {
+            selected -> foreground
+            else -> when (value) {
+                is LanguageStatusCell.Muted -> UIUtil.getLabelDisabledForeground()
+                is LanguageStatusCell.Status -> statusColor(value.state, foreground)
             }
         }
+        dot.color = color
+        icon = dot
+        iconTextGap = JBUI.scale(DOT_TEXT_GAP)
+        append(value.label, SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, color))
+        if (value is LanguageStatusCell.Status) {
+            value.pendingChange?.let { pending ->
+                val pendingColor = if (selected) foreground else pendingLanguageChangeColor(pending)
+                append(" ${pending.suffix}", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, pendingColor))
+            }
+            if (value.retry) {
+                append("  ")
+                // Underlined on a selected row, where the link color would not stand out from the selection
+                val link = if (selected) SimpleTextAttributes(SimpleTextAttributes.STYLE_UNDERLINE, foreground) else SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES
+                append(RETRY_LABEL, link, RETRY_TAG)
+            }
+        }
+    }
 
-        return cell
+    /**
+     * @param point in table coordinates
+     * @return true when [point] is on the Retry link of the cell at [viewRow], [viewColumn]
+     */
+    fun isRetryAt(table: JTable, viewRow: Int, viewColumn: Int, point: Point): Boolean {
+        getTableCellRendererComponent(table, table.getValueAt(viewRow, viewColumn), table.isRowSelected(viewRow), false, viewRow, viewColumn)
+        return getFragmentTagAt(point.x - table.getCellRect(viewRow, viewColumn, false).x) == RETRY_TAG
     }
 
 }
