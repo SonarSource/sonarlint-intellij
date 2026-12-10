@@ -32,7 +32,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 class AnalysisLogOutputTests extends AbstractSonarLintLightTests {
   private final SonarLintConsole mockConsole = mock(SonarLintConsole.class);
@@ -79,7 +78,7 @@ class AnalysisLogOutputTests extends AbstractSonarLintLightTests {
     logOutput = new AnalysisLogOutput(null);
     
     logOutput.log("test", ClientLogOutput.Level.INFO);
-    verifyNoInteractions(mockConsole);
+    verifyNothingForwarded("test");
   }
 
   @Test
@@ -109,7 +108,7 @@ class AnalysisLogOutputTests extends AbstractSonarLintLightTests {
     logOutput.log("error msg", ClientLogOutput.Level.ERROR);
     logOutput.log("trace msg", ClientLogOutput.Level.TRACE);
     
-    verifyNoInteractions(mockConsole);
+    verifyNothingForwarded("debug msg", "info msg", "warn msg", "error msg", "trace msg");
   }
 
   @Test
@@ -117,7 +116,7 @@ class AnalysisLogOutputTests extends AbstractSonarLintLightTests {
     logOutput.close();
     
     logOutput.log("test", ClientLogOutput.Level.INFO);
-    verifyNoInteractions(mockConsole);
+    verifyNothingForwarded("test");
   }
 
   @Test
@@ -129,5 +128,14 @@ class AnalysisLogOutputTests extends AbstractSonarLintLightTests {
     verify(mockConsole).info("first");
     verify(mockConsole).error("second");
     verify(mockConsole).debug("third");
+  }
+
+  /** Only the given messages are checked: the backend logs to the project console from its own threads, which is a mock here. */
+  private void verifyNothingForwarded(String... messages) {
+    for (var message : messages) {
+      verify(mockConsole, never()).debug(message);
+      verify(mockConsole, never()).info(message);
+      verify(mockConsole, never()).error(message);
+    }
   }
 }
