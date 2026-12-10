@@ -21,6 +21,7 @@ package org.sonarlint.intellij.config.project.supported.languages
 
 import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.HyperlinkLabel
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
@@ -62,9 +63,11 @@ class SupportedLanguagesPanel(
     private val bannerPanel = JPanel(BorderLayout())
     private val table = JBTable()
     private var tableModel = SupportedLanguagesTableModel(emptyList())
-    private val statuses = PluginStatusModel.forProject(project) { error ->
-        SonarLintConsole.get(project).error("Failed to fetch plugin statuses", error)
-    }
+    private val statuses = PluginStatusModel.forProject(
+        project,
+        onChange = { current -> if (!project.isDisposed) showStatuses(current) },
+        onFetchFailure = { error -> SonarLintConsole.get(project).error("Failed to fetch plugin statuses", error) },
+    )
     private val extendedLangLabel = JBLabel("<html><u>extended language support</u></html>").apply {
         foreground = UIUtil.getLabelForeground()
     }
@@ -83,15 +86,10 @@ class SupportedLanguagesPanel(
         panel.add(northPanel, BorderLayout.NORTH)
         panel.add(scrollPane, BorderLayout.CENTER)
         panel.border = JBUI.Borders.empty(8)
-        statuses.onChange { current ->
-            if (!project.isDisposed) {
-                showStatuses(current)
-            }
-        }
     }
 
     fun dispose() {
-        statuses.dispose()
+        Disposer.dispose(statuses)
     }
 
     private fun buildBanner() {

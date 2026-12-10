@@ -30,16 +30,13 @@ class PluginStatusModelTests {
 
     private val fetches = mutableListOf<CompletableFuture<List<PluginStatusDto>>>()
     private val failures = mutableListOf<Throwable>()
+    private val shown = mutableListOf<List<String>>()
     private val model = PluginStatusModel(
         { CompletableFuture<List<PluginStatusDto>>().also { fetches.add(it) } },
+        { statuses -> shown.add(statuses.describe()) },
         { failures.add(it) },
         { update -> update() },
     )
-    private val shown = mutableListOf<List<String>>()
-
-    init {
-        model.onChange { statuses -> shown.add(statuses.describe()) }
-    }
 
     @Test
     fun should_show_the_fetched_statuses_when_nothing_changed_meanwhile() {
@@ -52,27 +49,28 @@ class PluginStatusModelTests {
     }
 
     @Test
-    fun should_merge_a_push_for_some_languages_into_the_shown_statuses() {
+    fun should_replace_the_shown_statuses_by_a_pushed_snapshot() {
         model.refresh()
         fetches[0].complete(listOf(status(Language.JAVA, PluginStateDto.ACTIVE), status(Language.PYTHON, PluginStateDto.DOWNLOADING)))
 
         model.pushed(listOf(status(Language.PYTHON, PluginStateDto.ACTIVE), status(Language.GO, PluginStateDto.DOWNLOADING)))
 
-        assertThat(model.statuses.describe()).containsExactly("JAVA=ACTIVE", "PYTHON=ACTIVE", "GO=DOWNLOADING")
+        assertThat(model.statuses.describe()).containsExactly("PYTHON=ACTIVE", "GO=DOWNLOADING")
     }
 
     @Test
-    fun should_keep_a_newer_push_over_the_fetch_in_flight_for_its_languages_only() {
+    fun should_keep_a_push_received_while_a_fetch_is_in_flight() {
         model.refresh()
-        model.pushed(listOf(status(Language.PYTHON, PluginStateDto.FAILED)))
+        model.pushed(listOf(status(Language.JAVA, PluginStateDto.ACTIVE), status(Language.PYTHON, PluginStateDto.FAILED)))
 
         fetches[0].complete(listOf(status(Language.JAVA, PluginStateDto.ACTIVE), status(Language.PYTHON, PluginStateDto.DOWNLOADING)))
 
         assertThat(model.statuses.describe()).containsExactly("JAVA=ACTIVE", "PYTHON=FAILED")
+        assertThat(shown).hasSize(1)
     }
 
     @Test
-    fun should_let_a_fetch_override_a_push_received_before_it_started() {
+    fun should_let_a_fetch_started_after_a_push_override_it() {
         model.refresh()
         model.pushed(listOf(status(Language.JAVA, PluginStateDto.DOWNLOADING)))
         model.refresh()
@@ -98,14 +96,13 @@ class PluginStatusModelTests {
     fun should_show_an_older_fetch_while_the_newer_one_is_still_in_flight() {
         model.refresh()
         model.refresh()
-        model.pushed(listOf(status(Language.PYTHON, PluginStateDto.FAILED)))
 
-        fetches[0].complete(listOf(status(Language.JAVA, PluginStateDto.DOWNLOADING), status(Language.PYTHON, PluginStateDto.DOWNLOADING)))
+        fetches[0].complete(listOf(status(Language.JAVA, PluginStateDto.DOWNLOADING)))
         val shownFirst = model.statuses.describe()
-        fetches[1].complete(listOf(status(Language.JAVA, PluginStateDto.ACTIVE), status(Language.PYTHON, PluginStateDto.DOWNLOADING)))
+        fetches[1].complete(listOf(status(Language.JAVA, PluginStateDto.ACTIVE)))
 
-        assertThat(shownFirst).containsExactly("JAVA=DOWNLOADING", "PYTHON=FAILED")
-        assertThat(model.statuses.describe()).containsExactly("JAVA=ACTIVE", "PYTHON=FAILED")
+        assertThat(shownFirst).containsExactly("JAVA=DOWNLOADING")
+        assertThat(model.statuses.describe()).containsExactly("JAVA=ACTIVE")
     }
 
     @Test
@@ -135,15 +132,18 @@ class PluginStatusModelTests {
     }
 
     @Test
-    fun should_ignore_updates_once_disposed() {
+    fun should_ignore_updates_and_failures_once_disposed() {
+        model.refresh()
         model.refresh()
         model.dispose()
 
         fetches[0].complete(listOf(status(Language.JAVA, PluginStateDto.ACTIVE)))
+        fetches[1].completeExceptionally(IllegalStateException("backend unavailable"))
         model.pushed(listOf(status(Language.PYTHON, PluginStateDto.ACTIVE)))
 
         assertThat(model.statuses).isEmpty()
         assertThat(shown).isEmpty()
+        assertThat(failures).isEmpty()
     }
 
     private fun List<PluginStatusDto>.describe() = map { "${it.language}=${it.state}" }

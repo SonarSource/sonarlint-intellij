@@ -19,6 +19,7 @@
  */
 package org.sonarlint.intellij.config.languages
 
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.project.Project
@@ -28,103 +29,81 @@ import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
 import org.sonarlint.intellij.messages.PluginStatusChangeListener
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
-import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
 /**
  * Current plugin statuses of one scope: the standalone snapshot, or one project. [refresh] fetches them from SLCORE and
- * every status pushed for that scope is merged in. A push can carry only some languages and is newer than a fetch still
- * in flight, so it wins for its languages when that fetch completes. A fetch completing after a newer one was applied
- * is dropped. Listeners registered with [onChange] are called on the UI thread, which owns the whole state.
+ * every status pushed for that scope is a full snapshot of all the languages. Each fetch and each push gets a revision
+ * when it starts, or arrives: a fetch is dropped when something newer was applied meanwhile. [onChange] and
+ * [onFetchFailure] are called on the UI thread, which owns the whole state.
  */
 class PluginStatusModel internal constructor(
     private val fetchStatuses: () -> CompletableFuture<List<PluginStatusDto>>,
+    private val onChange: (List<PluginStatusDto>) -> Unit,
     private val onFetchFailure: (Throwable) -> Unit,
     private val runOnUiThread: (() -> Unit) -> Unit,
-) {
+) : Disposable {
     var statuses: List<PluginStatusDto> = emptyList()
         private set
-    private val listeners = mutableListOf<(List<PluginStatusDto>) -> Unit>()
-    private var disposeSubscription: () -> Unit = {}
     private var disposed = false
-    private var fetchesStarted = 0
-    private var newestFetchApplied = 0
-    /** For each pushed language, the number of fetches started when it was last pushed */
-    private val pushedAfterFetch = mutableMapOf<Language, Int>()
-
-    fun onChange(listener: (List<PluginStatusDto>) -> Unit) {
-        listeners.add(listener)
-    }
+    private var nextRevision = 0
+    private var appliedRevision = 0
 
     fun refresh() {
-        val fetch = ++fetchesStarted
-        fetchStatuses()
-            .thenAccept { fetched -> runOnUiThread { fetched(fetch, fetched) } }
-            .exceptionally { error ->
-                onFetchFailure(error)
-                null
-            }
+        runOnUiThread {
+            val revision = ++nextRevision
+            fetchStatuses()
+                .thenAccept { fetched -> runOnUiThread { apply(revision, fetched) } }
+                .exceptionally { error ->
+                    runOnUiThread { if (!disposed) onFetchFailure(error) }
+                    null
+                }
+        }
     }
 
-    fun dispose() {
-        disposed = true
-        listeners.clear()
-        disposeSubscription()
+    override fun dispose() {
+        runOnUiThread { disposed = true }
     }
 
-    internal fun pushed(pushed: List<PluginStatusDto>) {
-        if (disposed) {
+    internal fun pushed(snapshot: List<PluginStatusDto>) {
+        apply(++nextRevision, snapshot)
+    }
+
+    private fun apply(revision: Int, snapshot: List<PluginStatusDto>) {
+        if (disposed || revision <= appliedRevision) {
             return
         }
-        pushed.mapNotNull { it.language }.forEach { pushedAfterFetch[it] = fetchesStarted }
-        show(merge(statuses, pushed))
-    }
-
-    private fun fetched(fetch: Int, fetched: List<PluginStatusDto>) {
-        if (disposed || fetch < newestFetchApplied) {
-            return
-        }
-        newestFetchApplied = fetch
-        val pushedSinceStart = statuses.filter { status ->
-            status.language?.let { pushedAfterFetch[it] }?.let { it >= fetch } ?: false
-        }
-        show(merge(fetched, pushedSinceStart))
-    }
-
-    private fun show(next: List<PluginStatusDto>) {
-        statuses = next
-        listeners.toList().forEach { it(next) }
+        appliedRevision = revision
+        statuses = snapshot
+        onChange(snapshot)
     }
 
     private fun listenTo(acceptsScope: (String?) -> Boolean): PluginStatusModel {
-        val connection = ApplicationManager.getApplication().messageBus.connect()
-        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { configScopeId, pushed ->
-            if (acceptsScope(configScopeId)) {
-                runOnUiThread { pushed(pushed) }
-            }
-        })
-        disposeSubscription = { connection.disconnect() }
+        ApplicationManager.getApplication().messageBus.connect(this)
+            .subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { configScopeId, snapshot ->
+                if (acceptsScope(configScopeId)) {
+                    runOnUiThread { pushed(snapshot) }
+                }
+            })
         return this
     }
 
     companion object {
-        fun standalone(onFetchFailure: (Throwable) -> Unit) = PluginStatusModel(
+        fun standalone(onChange: (List<PluginStatusDto>) -> Unit, onFetchFailure: (Throwable) -> Unit) = PluginStatusModel(
             { getService(BackendService::class.java).getStandalonePluginStatuses().thenApply { it.pluginStatuses } },
+            onChange,
             onFetchFailure,
             ::onUiThread,
         ).listenTo { configScopeId -> configScopeId == null }
 
-        fun forProject(project: Project, onFetchFailure: (Throwable) -> Unit) = PluginStatusModel(
+        fun forProject(project: Project, onChange: (List<PluginStatusDto>) -> Unit, onFetchFailure: (Throwable) -> Unit) = PluginStatusModel(
             { getService(BackendService::class.java).getPluginStatuses(project).thenApply { it.pluginStatuses } },
+            onChange,
             onFetchFailure,
             ::onUiThread,
         ).listenTo { configScopeId -> belongsTo(project, configScopeId) }
 
-        private fun belongsTo(project: Project, configScopeId: String?): Boolean {
-            if (configScopeId == null || project.isDisposed) {
-                return false
-            }
-            return BackendService.findProject(configScopeId) == project || BackendService.findModule(configScopeId)?.project == project
-        }
+        private fun belongsTo(project: Project, configScopeId: String?): Boolean =
+            !project.isDisposed && configScopeId == BackendService.projectId(project)
 
         /**
          * Bus listeners and fetch callbacks run on other threads. The settings dialog is modal, so the update is
@@ -137,17 +116,6 @@ class PluginStatusModel internal constructor(
             } else {
                 application.invokeLater(update, ModalityState.any())
             }
-        }
-
-        /** A push can carry only some languages: it replaces the rows of those languages and adds the missing ones. */
-        private fun merge(current: List<PluginStatusDto>, updates: List<PluginStatusDto>): List<PluginStatusDto> {
-            if (current.isEmpty()) {
-                return updates
-            }
-            val updatesByLanguage = updates.mapNotNull { status -> status.language?.let { it to status } }.toMap()
-            val merged = current.map { row -> row.language?.let { updatesByLanguage[it] } ?: row }
-            val shown = merged.mapNotNull { it.language }.toSet()
-            return merged + updates.filter { it.language != null && it.language !in shown }
         }
     }
 }
