@@ -34,6 +34,7 @@ import javax.annotation.Nullable;
 import org.sonarlint.intellij.config.global.ServerConnection;
 import org.sonarlint.intellij.exception.InvalidBindingException;
 import org.sonarlint.intellij.messages.ProjectBindingListenerKt;
+import org.sonarlint.intellij.notifications.LanguageSuggestionCoordinator;
 import org.sonarlint.intellij.notifications.SonarLintProjectNotifications;
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.config.binding.BindingSuggestionOrigin;
 
@@ -94,6 +95,7 @@ public final class ProjectBindingManager {
     var previousBinding = getProjectBinding(connection, projectKey, moduleBindingsOverrides);
 
     SonarLintProjectNotifications.Companion.get(myProject).reset();
+    getService(myProject, LanguageSuggestionCoordinator.class).reset();
     var newBinding = requireNonNull(getBinding());
     if (!Objects.equals(previousBinding, newBinding)) {
       myProject.getMessageBus().syncPublisher(ProjectBindingListenerKt.getPROJECT_BINDING_TOPIC()).bindingChanged();
@@ -105,6 +107,7 @@ public final class ProjectBindingManager {
     var previousBinding = getProjectBinding(connection, projectKey, moduleBindingsOverrides);
 
     SonarLintProjectNotifications.Companion.get(myProject).reset();
+    getService(myProject, LanguageSuggestionCoordinator.class).reset();
     var newBinding = requireNonNull(getBinding());
 
     if (!Objects.equals(previousBinding, newBinding)) {

@@ -106,6 +106,7 @@ import org.sonarlint.intellij.fix.ShowFixSuggestion
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
 import org.sonarlint.intellij.notifications.AnalysisRequirementNotifications.notifyOnceForSkippedPlugins
 import org.sonarlint.intellij.notifications.GenerateTokenAction
+import org.sonarlint.intellij.notifications.LanguageSuggestionCoordinator
 import org.sonarlint.intellij.notifications.OpenLinkAction
 import org.sonarlint.intellij.notifications.OpenProjectSettingsAction
 import org.sonarlint.intellij.notifications.OpenSupportedLanguagesPanelAction
@@ -1005,8 +1006,9 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     }
 
     override fun suggestEnablingLanguages(configurationScopeId: String, languages: Set<Language>, trigger: LanguageEnablementTrigger) {
-        val project = findModule(configurationScopeId)?.project ?: BackendService.findProject(configurationScopeId) ?: return
-        get(project).suggestEnablingLanguages(languages)
+        val project = findUsableProject(configurationScopeId) ?: return
+        // Runs on the EDT, like the notification actions and Settings apply, so none of them races on the suggestion state
+        runOnUiThread(project) { getService(project, LanguageSuggestionCoordinator::class.java).suggest(languages) }
     }
 
     @Throws(ConfigScopeNotFoundException::class)

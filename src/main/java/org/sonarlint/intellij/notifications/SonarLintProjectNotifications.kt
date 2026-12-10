@@ -37,7 +37,6 @@ import org.sonarlint.intellij.actions.ShowLogAction
 import org.sonarlint.intellij.common.util.SonarLintUtils
 import org.sonarlint.intellij.config.Settings
 import org.sonarlint.intellij.config.global.ServerConnection
-import org.sonarlint.intellij.core.LanguageEnablement
 import org.sonarlint.intellij.documentation.SonarLintDocumentation.Intellij.CONNECTED_MODE_BENEFITS_LINK
 import org.sonarlint.intellij.documentation.SonarLintDocumentation.Intellij.CONNECTED_MODE_LINK
 import org.sonarlint.intellij.notifications.binding.BindProjectAction
@@ -99,8 +98,6 @@ class SonarLintProjectNotifications(private val myProject: Project) {
 
     private var storageErrorNotificationShown = AtomicBoolean(false)
     private var lastBindingSuggestion: Notification? = null
-    private var lastLanguageSuggestion: Notification? = null
-    private var lastSuggestedLanguages: Set<Language> = emptySet()
     private var currentOpenFindingNotification: Notification? = null
 
     fun reset() {
@@ -332,36 +329,16 @@ class SonarLintProjectNotifications(private val myProject: Project) {
         }
     }
 
-    /**
-     * Suggests enabling [detected] languages, together with those of the suggestion still shown: the backend suggests
-     * each language once per session, so a newer suggestion must keep listing them, or they would not be offered again
-     * before a restart. Languages enabled or dismissed since are left out.
-     */
-    fun suggestEnablingLanguages(detected: Set<Language>) {
-        val stillShown = if (lastLanguageSuggestion?.isExpired == false) lastSuggestedLanguages else emptySet()
-        val enabled = LanguageEnablement.current()
-        val globalSettings = Settings.getGlobalSettings()
-        val pending = (stillShown + detected).filterNot { it in enabled || globalSettings.isLanguageSuggestionDismissed(it) }.toSet()
-        if (pending.isEmpty()) {
-            return
-        }
-        lastLanguageSuggestion?.expire()
-        lastSuggestedLanguages = pending
-        lastLanguageSuggestion = languageSuggestionGroup.createNotification(
-            languageSuggestionTitle(pending),
-            languageSuggestionMessage(pending),
+    /** Shows the sticky balloon offering to enable [languages], with the given [actions]. */
+    fun languageSuggestion(languages: Set<Language>, vararg actions: AnAction): Notification {
+        return languageSuggestionGroup.createNotification(
+            languageSuggestionTitle(languages),
+            languageSuggestionMessage(languages),
             NotificationType.INFORMATION
         ).apply {
             icon = SonarLintIcons.SONARQUBE_FOR_INTELLIJ
             isImportant = true
-            addAction(NotificationAction.createSimpleExpiring("Enable") {
-                LanguageEnablement.setEnabled(pending, true)
-                Settings.getGlobalSettings().dismissLanguageSuggestions(pending)
-            })
-            addAction(OpenEnabledLanguagesSettingsAction(myProject))
-            addAction(NotificationAction.createSimpleExpiring("Don't ask again") {
-                Settings.getGlobalSettings().dismissLanguageSuggestions(pending)
-            })
+            actions.forEach { addAction(it) }
             notify(myProject)
         }
     }
@@ -386,7 +363,7 @@ private fun languageSuggestionTitle(languages: Set<Language>): String {
 }
 
 private fun languageSuggestionMessage(languages: Set<Language>): String {
-    val names = languages.map { displayName(it) }.sorted()
+    val names = languages.map { displayName(it) }.sortedWith(String.CASE_INSENSITIVE_ORDER)
     val detected = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
     val languageWord = if (names.size == 1) "this language" else "these languages"
     return "We detected the usage of $detected. Would you like to enable $languageWord for analysis?"
