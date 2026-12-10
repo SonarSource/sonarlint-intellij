@@ -22,7 +22,7 @@ package org.sonarlint.intellij.config.project
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.sonarlint.intellij.config.project.supported.languages.SupportedLanguagesTableModel
-import org.sonarlint.intellij.config.project.supported.languages.statusColor
+import org.sonarlint.intellij.config.languages.statusColor
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto

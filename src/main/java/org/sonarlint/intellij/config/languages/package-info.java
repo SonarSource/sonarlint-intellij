@@ -17,19 +17,7 @@
  * License along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02
  */
-package org.sonarlint.intellij.config.project.supported.languages
+@ParametersAreNonnullByDefault
+package org.sonarlint.intellij.config.languages;
 
-import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
-
-internal enum class PendingLanguageChange(val suffix: String) {
-    WILL_ENABLE("(will be enabled)"),
-    WILL_DISABLE("(will be disabled)"),
-}
-
-internal data class LanguageStatusCell(
-    val state: PluginStateDto,
-    val pendingChange: PendingLanguageChange? = null,
-    val label: String? = null,
-    /** The whole row is unavailable in standalone mode and uses the disabled-text grey. */
-    val muted: Boolean = false,
-)
+import javax.annotation.ParametersAreNonnullByDefault;

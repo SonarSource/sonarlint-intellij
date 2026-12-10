@@ -42,6 +42,8 @@ import javax.swing.JPanel
 import org.sonarlint.intellij.common.ui.SonarLintConsole
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.config.ConfigurationPanel
+import org.sonarlint.intellij.config.languages.PluginStatusModel
+import org.sonarlint.intellij.config.languages.StatusCellRenderer
 import org.sonarlint.intellij.config.project.SonarLintProjectSettings
 import org.sonarlint.intellij.documentation.SonarLintDocumentation
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry

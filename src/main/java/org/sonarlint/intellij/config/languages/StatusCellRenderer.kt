@@ -17,7 +17,7 @@
  * License along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02
  */
-package org.sonarlint.intellij.config.project.supported.languages
+package org.sonarlint.intellij.config.languages
 
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI

@@ -22,8 +22,8 @@ package org.sonarlint.intellij.config.global
 import java.util.EnumSet
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.sonarlint.intellij.config.project.supported.languages.LanguageStatusCell
-import org.sonarlint.intellij.config.project.supported.languages.PendingLanguageChange
+import org.sonarlint.intellij.config.languages.LanguageStatusCell
+import org.sonarlint.intellij.config.languages.PendingLanguageChange
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
