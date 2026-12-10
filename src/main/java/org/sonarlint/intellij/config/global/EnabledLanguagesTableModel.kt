@@ -23,6 +23,7 @@ import java.util.EnumSet
 import javax.swing.table.AbstractTableModel
 import org.sonarlint.intellij.config.languages.LanguageStatusCell
 import org.sonarlint.intellij.config.languages.PendingLanguageChange
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
@@ -51,6 +52,9 @@ class EnabledLanguagesTableModel(
     private var listed: List<Row> = emptyList()
     private var rows: List<Row> = emptyList()
 
+    /** Languages whose retry was just requested. Until they are no longer reported as failed, they are shown as installing and offer no Retry. */
+    private val retryRequested: MutableSet<Language> = EnumSet.noneOf(Language::class.java)
+
     /** A listed language, with the status SLCORE reports for it. */
     private class Row(val language: Language, val status: PluginStatusDto, val connectedOnly: Boolean)
 
@@ -62,6 +66,9 @@ class EnabledLanguagesTableModel(
 
     fun setStatuses(statuses: List<PluginStatusDto>) {
         listed = statuses.mapNotNull { toRow(it) }
+        // A request is answered once its language is no longer reported as failed, so that a snapshot taken for
+        // another reason, where it still reads as failed, does not offer Retry in the middle of the download
+        retryRequested.retainAll(listed.filter { it.status.state == PluginStateDto.FAILED }.map { it.language }.toSet())
         sortRows()
     }
 
@@ -86,6 +93,26 @@ class EnabledLanguagesTableModel(
         Column.ENABLED -> Boolean::class.javaObjectType
         Column.ANALYSIS_TYPE -> Any::class.java
         Column.STATUS -> LanguageStatusCell::class.java
+    }
+
+    /** @return the language of the row at [rowIndex] when its analyzer failed to download and can be downloaded again */
+    fun retryableLanguageAt(rowIndex: Int): Language? = rows[rowIndex].takeIf(::canRetry)?.language
+
+    /** Hides Retry for the row at [rowIndex] until its status changes, so that it cannot be asked twice. */
+    fun markRetryRequested(rowIndex: Int) {
+        if (retryRequested.add(rows[rowIndex].language)) {
+            fireTableRowsUpdated(rowIndex, rowIndex)
+        }
+    }
+
+    /** Offers Retry again for [language], when the request could not be sent. */
+    fun unmarkRetryRequested(language: Language) {
+        if (retryRequested.remove(language)) {
+            val rowIndex = rows.indexOfFirst { it.language == language }
+            if (rowIndex >= 0) {
+                fireTableRowsUpdated(rowIndex, rowIndex)
+            }
+        }
     }
 
     override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean {
@@ -140,9 +167,24 @@ class EnabledLanguagesTableModel(
             return LanguageStatusCell.Muted(CONNECTED_ONLY_STATUS)
         }
         val state = if (row.language in saved) row.status.state else PluginStateDto.DISABLED
+        if (isRetryRequested(row)) {
+            return LanguageStatusCell.Status(PluginStateDto.DOWNLOADING, RETRY_REQUESTED_STATUS, pendingChange(row.language))
+        }
         val label = if (state == PluginStateDto.DOWNLOADING) "Installing..." else state.label
-        return LanguageStatusCell.Status(state, label, pendingChange(row.language))
+        return LanguageStatusCell.Status(state, label, pendingChange(row.language), canRetry(row))
     }
+
+    private fun isRetryRequested(row: Row): Boolean =
+        row.language in retryRequested && row.status.state == PluginStateDto.FAILED && row.language in saved
+
+    private fun canRetry(row: Row): Boolean =
+        !row.connectedOnly &&
+            row.language !in retryRequested &&
+            row.status.source == ArtifactSourceDto.ON_DEMAND &&
+            row.language in saved &&
+            row.status.state == PluginStateDto.FAILED &&
+            // A language the user is turning off must not be downloaded again
+            pendingChange(row.language) != PendingLanguageChange.WILL_DISABLE
 
     private fun pendingChange(language: Language): PendingLanguageChange? {
         val isOn = language in checked
@@ -155,6 +197,7 @@ class EnabledLanguagesTableModel(
     }
 
     companion object {
+        const val RETRY_REQUESTED_STATUS = "Retrying..."
         const val CONNECTED_ONLY_STATUS = "Only with Cloud or Server"
     }
 }
