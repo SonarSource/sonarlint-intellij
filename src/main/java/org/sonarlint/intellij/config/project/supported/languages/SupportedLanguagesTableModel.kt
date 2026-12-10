@@ -20,16 +20,21 @@
 package org.sonarlint.intellij.config.project.supported.languages
 
 import javax.swing.table.AbstractTableModel
+import org.sonarlint.intellij.config.languages.LanguageStatusCell
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
-import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
-class SupportedLanguagesTableModel(private val rows: List<PluginStatusDto>) : AbstractTableModel() {
+class SupportedLanguagesTableModel(private var rows: List<PluginStatusDto>) : AbstractTableModel() {
 
     enum class Column(val header: String) {
         ANALYSIS_TYPE("Analysis Type"),
         STATUS("Status"),
         SOURCE("Source"),
+    }
+
+    fun setStatuses(statuses: List<PluginStatusDto>) {
+        rows = statuses
+        fireTableDataChanged()
     }
 
     override fun getRowCount(): Int = rows.size
@@ -40,7 +45,7 @@ class SupportedLanguagesTableModel(private val rows: List<PluginStatusDto>) : Ab
 
     override fun getColumnClass(columnIndex: Int): Class<*> = when (Column.values()[columnIndex]) {
         Column.ANALYSIS_TYPE -> PluginStatusDto::class.java
-        Column.STATUS -> PluginStateDto::class.java
+        Column.STATUS -> LanguageStatusCell::class.java
         Column.SOURCE -> ArtifactSourceDto::class.java
     }
 
@@ -50,7 +55,7 @@ class SupportedLanguagesTableModel(private val rows: List<PluginStatusDto>) : Ab
         val row = rows[rowIndex]
         return when (Column.values()[columnIndex]) {
             Column.ANALYSIS_TYPE -> row
-            Column.STATUS -> row.state
+            Column.STATUS -> LanguageStatusCell.Status(row.state)
             Column.SOURCE -> row.source ?: ArtifactSourceDto.EMBEDDED
         }
     }

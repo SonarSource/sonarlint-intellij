@@ -26,10 +26,15 @@ internal enum class PendingLanguageChange(val suffix: String) {
     WILL_DISABLE("(will be disabled)"),
 }
 
-internal data class LanguageStatusCell(
-    val state: PluginStateDto,
-    val pendingChange: PendingLanguageChange? = null,
-    val label: String? = null,
-    /** The whole row is unavailable in standalone mode and uses the disabled-text grey. */
-    val muted: Boolean = false,
-)
+internal sealed interface LanguageStatusCell {
+    val label: String
+
+    /** The whole row is unavailable in standalone mode: the label uses the disabled-text grey and has no state. */
+    data class Muted(override val label: String) : LanguageStatusCell
+
+    data class Status(
+        val state: PluginStateDto,
+        override val label: String = state.label,
+        val pendingChange: PendingLanguageChange? = null,
+    ) : LanguageStatusCell
+}

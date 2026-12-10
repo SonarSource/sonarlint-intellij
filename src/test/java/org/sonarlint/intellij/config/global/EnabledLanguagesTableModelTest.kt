@@ -42,15 +42,15 @@ class EnabledLanguagesTableModelTest {
         assertThat(model.isCellEditable(0, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isTrue()
         assertThat(model.getColumnName(EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isEqualTo("Enabled")
         assertThat(model.getValueAt(0, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isEqualTo(true)
-        assertThat(status(model, 1)).isEqualTo(LanguageStatusCell(PluginStateDto.DISABLED))
+        assertThat(status(model, 1)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
 
         model.setValueAt(false, 0, EnabledLanguagesTableModel.Column.ENABLED.ordinal)
         model.setValueAt(true, 1, EnabledLanguagesTableModel.Column.ENABLED.ordinal)
 
         assertThat(names(model)).containsExactly("Secrets", "Python")
         assertThat(model.getValueAt(0, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isEqualTo(false)
-        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell(PluginStateDto.ACTIVE, PendingLanguageChange.WILL_DISABLE))
-        assertThat(status(model, 1)).isEqualTo(LanguageStatusCell(PluginStateDto.DISABLED, PendingLanguageChange.WILL_ENABLE))
+        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.ACTIVE, pendingChange = PendingLanguageChange.WILL_DISABLE))
+        assertThat(status(model, 1)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED, pendingChange = PendingLanguageChange.WILL_ENABLE))
         assertThat(model.selectedLanguages()).containsExactly(Language.PYTHON)
     }
 
@@ -87,6 +87,80 @@ class EnabledLanguagesTableModelTest {
         )
 
         assertThat(names(model)).containsExactly("Text", "C", "Python", "Azure Pipelines", "Shell")
+    }
+
+    @Test
+    fun `connected-only rows are muted and cannot be toggled`() {
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.noneOf(Language::class.java))
+        model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.DISABLED, "Python"), status(Language.SHELL, PluginStateDto.DISABLED, "Shell")))
+
+        assertThat(model.isConnectedOnlyRow(0)).isFalse()
+        assertThat(model.isConnectedOnlyRow(1)).isTrue()
+        assertThat(status(model, 1)).isEqualTo(LanguageStatusCell.Muted(EnabledLanguagesTableModel.CONNECTED_ONLY_STATUS))
+        assertThat(model.isCellEditable(1, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isFalse()
+        assertThat(model.getValueAt(1, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isEqualTo(false)
+
+        model.setValueAt(true, 1, EnabledLanguagesTableModel.Column.ENABLED.ordinal)
+
+        assertThat(model.getValueAt(1, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isEqualTo(false)
+        assertThat(model.selectedLanguages()).isEmpty()
+    }
+
+    @Test
+    fun `a saved connected-only language is never selected`() {
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.of(Language.PYTHON, Language.SHELL))
+
+        assertThat(model.selectedLanguages()).containsExactly(Language.PYTHON)
+    }
+
+    @Test
+    fun `a language being downloaded shows as installing`() {
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.of(Language.PYTHON))
+        model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.DOWNLOADING, "Python")))
+
+        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DOWNLOADING, "Installing..."))
+    }
+
+    @Test
+    fun `an active language that is not saved shows as disabled until it is saved`() {
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.noneOf(Language::class.java))
+        model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.ACTIVE, "Python")))
+
+        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
+    }
+
+    @Test
+    fun `rows without a language, unsupported ones and standalone premium ones are not listed`() {
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON, Language.JAVA, Language.TEXT), EnumSet.noneOf(Language::class.java))
+
+        model.setStatuses(
+            listOf(
+                PluginStatusDto(null, "Unknown", PluginStateDto.ACTIVE, ArtifactSourceDto.EMBEDDED, null, null, null),
+                status(Language.PYTHON, PluginStateDto.UNSUPPORTED, "Python"),
+                status(Language.JAVA, PluginStateDto.PREMIUM, "Java"),
+                status(Language.TEXT, PluginStateDto.DISABLED, "Text"),
+                status(Language.SHELL, PluginStateDto.PREMIUM, "Shell"),
+                status(Language.GO, PluginStateDto.UNSUPPORTED, "Go"),
+            )
+        )
+
+        assertThat(names(model)).containsExactly("Text", "Shell")
+    }
+
+    @Test
+    fun `reset replaces the saved selection and the user's edits in place`() {
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), EnumSet.of(Language.SECRETS))
+        model.setStatuses(listOf(status(Language.SECRETS, PluginStateDto.ACTIVE, "Secrets"), status(Language.PYTHON, PluginStateDto.DISABLED, "Python")))
+        model.setValueAt(true, row(model, "Python"), EnabledLanguagesTableModel.Column.ENABLED.ordinal)
+        var notified = 0
+        model.addTableModelListener { notified++ }
+
+        model.reset(EnumSet.of(Language.PYTHON))
+
+        assertThat(notified).isEqualTo(1)
+        assertThat(names(model)).containsExactly("Python", "Secrets")
+        assertThat(model.selectedLanguages()).containsExactly(Language.PYTHON)
+        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
     }
 
     private fun status(model: EnabledLanguagesTableModel, row: Int) =

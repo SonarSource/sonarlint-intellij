@@ -19,9 +19,11 @@
  */
 package org.sonarlint.intellij.config.project
 
+import java.awt.Color
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.sonarlint.intellij.config.project.supported.languages.SupportedLanguagesTableModel
+import org.sonarlint.intellij.config.languages.LanguageStatusCell
 import org.sonarlint.intellij.config.languages.statusColor
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
@@ -73,7 +75,7 @@ class SupportedLanguagesPanelTests {
         val row = PluginStatusDto(Language.JAVA, "Java", PluginStateDto.ACTIVE, ArtifactSourceDto.EMBEDDED, "7.30.1", null, null)
         val model = SupportedLanguagesTableModel(listOf(row))
 
-        assertThat(model.getValueAt(0, SupportedLanguagesTableModel.Column.STATUS.ordinal)).isEqualTo(PluginStateDto.ACTIVE)
+        assertThat(model.getValueAt(0, SupportedLanguagesTableModel.Column.STATUS.ordinal)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.ACTIVE))
         assertThat(model.getValueAt(0, SupportedLanguagesTableModel.Column.SOURCE.ordinal)).isEqualTo(ArtifactSourceDto.EMBEDDED)
     }
 
@@ -82,7 +84,7 @@ class SupportedLanguagesPanelTests {
         val model = SupportedLanguagesTableModel(emptyList())
 
         assertThat(model.getColumnClass(SupportedLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal)).isEqualTo(PluginStatusDto::class.java)
-        assertThat(model.getColumnClass(SupportedLanguagesTableModel.Column.STATUS.ordinal)).isEqualTo(PluginStateDto::class.java)
+        assertThat(model.getColumnClass(SupportedLanguagesTableModel.Column.STATUS.ordinal)).isEqualTo(LanguageStatusCell::class.java)
         assertThat(model.getColumnClass(SupportedLanguagesTableModel.Column.SOURCE.ordinal)).isEqualTo(ArtifactSourceDto::class.java)
     }
 
@@ -105,10 +107,27 @@ class SupportedLanguagesPanelTests {
     }
 
     @Test
+    fun `table model setStatuses replaces the rows and notifies the table`() {
+        val java = PluginStatusDto(Language.JAVA, "Java", PluginStateDto.ACTIVE, ArtifactSourceDto.EMBEDDED, "7.30.1", null, null)
+        val python = PluginStatusDto(Language.PYTHON, "Python", PluginStateDto.DOWNLOADING, ArtifactSourceDto.EMBEDDED, null, null, null)
+        val model = SupportedLanguagesTableModel(listOf(java))
+        var notified = 0
+        model.addTableModelListener { notified++ }
+
+        model.setStatuses(listOf(python, java))
+
+        assertThat(model.rowCount).isEqualTo(2)
+        assertThat(model.getRow(0)).isEqualTo(python)
+        assertThat(notified).isEqualTo(1)
+    }
+
+    @Test
     fun `synced analyzers are not shown in the in-progress colour`() {
-        assertThat(statusColor(PluginStateDto.SYNCED))
-            .isNotEqualTo(statusColor(PluginStateDto.DOWNLOADING))
-            .isNotEqualTo(statusColor(PluginStateDto.FAILED))
-            .isNotEqualTo(statusColor(PluginStateDto.DISABLED))
+        val foreground = Color.BLACK
+
+        assertThat(statusColor(PluginStateDto.SYNCED, foreground))
+            .isNotEqualTo(statusColor(PluginStateDto.DOWNLOADING, foreground))
+            .isNotEqualTo(statusColor(PluginStateDto.FAILED, foreground))
+            .isNotEqualTo(statusColor(PluginStateDto.DISABLED, foreground))
     }
 }

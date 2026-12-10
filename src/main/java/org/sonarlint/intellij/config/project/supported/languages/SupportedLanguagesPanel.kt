@@ -62,7 +62,7 @@ class SupportedLanguagesPanel(
     private val panel = JPanel(BorderLayout())
     private val bannerPanel = JPanel(BorderLayout())
     private val table = JBTable()
-    private var tableModel = SupportedLanguagesTableModel(emptyList())
+    private val tableModel = SupportedLanguagesTableModel(emptyList())
     private val statuses = PluginStatusModel.forProject(
         project,
         onChange = { current -> if (!project.isDisposed) showStatuses(current) },
@@ -193,9 +193,7 @@ class SupportedLanguagesPanel(
             extendedLangLabel.toolTipText = premiumLanguages.joinToString(", ")
         }
         val visible = statuses.filter { it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM }
-        tableModel = SupportedLanguagesTableModel(visible)
-        table.model = tableModel
-        applyColumnRenderers()
+        tableModel.setStatuses(visible)
     }
 
 }

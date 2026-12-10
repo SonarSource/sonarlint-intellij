@@ -29,20 +29,28 @@ import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
 /**
  * Rows of the enabled languages tab, with one selection state:
- * - [saved] is the selection in the settings when the tab was loaded. It orders the rows, so that a row does not move
- *   when toggled, and tells which checkboxes are pending changes;
+ * - [saved] is the selection in the settings when the tab was loaded, limited to the standalone languages. It orders the
+ *   rows, so that a row does not move when toggled, and tells which checkboxes are pending changes;
  * - [checked] is what the checkboxes show: the saved selection plus the user's edits. It survives [setStatuses].
+ *
+ * Only the languages with a name to show are listed: the unsupported ones and the premium ones that standalone mode
+ * supports are left out.
  *
  * @param standaloneLanguages languages that standalone mode supports. The other rows are only available in connected mode.
  */
 class EnabledLanguagesTableModel(
     private val standaloneLanguages: Set<Language>,
-    private val saved: Set<Language>,
+    saved: Set<Language>,
 ) : AbstractTableModel() {
 
-    private val checked: MutableSet<Language> = EnumSet.noneOf(Language::class.java).apply { addAll(saved) }
+    private var saved: Set<Language> = standaloneOnly(saved)
+    private val checked: MutableSet<Language> = EnumSet.noneOf(Language::class.java).apply { addAll(this@EnabledLanguagesTableModel.saved) }
 
-    private var rows: List<PluginStatusDto> = emptyList()
+    private var listed: List<Row> = emptyList()
+    private var rows: List<Row> = emptyList()
+
+    /** A listed language, with the status SLCORE reports for it. */
+    private class Row(val language: Language, val status: PluginStatusDto, val connectedOnly: Boolean)
 
     enum class Column(val header: String) {
         ENABLED("Enabled"),
@@ -51,12 +59,16 @@ class EnabledLanguagesTableModel(
     }
 
     fun setStatuses(statuses: List<PluginStatusDto>) {
-        rows = statuses.sortedWith(
-            compareBy<PluginStatusDto> { isConnectedOnly(it) }
-                .thenBy { it.language !in saved }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.pluginName.orEmpty() },
-        )
-        fireTableDataChanged()
+        listed = statuses.mapNotNull { toRow(it) }
+        sortRows()
+    }
+
+    /** Starts again from the settings that were just loaded, keeping the statuses already known. */
+    fun reset(saved: Set<Language>) {
+        this.saved = standaloneOnly(saved)
+        checked.clear()
+        checked.addAll(this.saved)
+        sortRows()
     }
 
     override fun getRowCount(): Int = rows.size
@@ -71,29 +83,26 @@ class EnabledLanguagesTableModel(
         Column.STATUS -> LanguageStatusCell::class.java
     }
 
-    fun isConnectedOnlyRow(rowIndex: Int): Boolean = isConnectedOnly(rows[rowIndex])
+    fun isConnectedOnlyRow(rowIndex: Int): Boolean = rows[rowIndex].connectedOnly
 
     override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean {
-        return Column.entries[columnIndex] == Column.ENABLED && isToggleable(rows[rowIndex])
+        return Column.entries[columnIndex] == Column.ENABLED && !rows[rowIndex].connectedOnly
     }
 
     override fun getValueAt(rowIndex: Int, columnIndex: Int): Any? {
         val row = rows[rowIndex]
         return when (Column.entries[columnIndex]) {
-            Column.ENABLED -> isChecked(row)
-            Column.ANALYSIS_TYPE -> row
+            Column.ENABLED -> row.language in checked
+            Column.ANALYSIS_TYPE -> row.status
             Column.STATUS -> statusCell(row)
         }
     }
 
     override fun setValueAt(aValue: Any?, rowIndex: Int, columnIndex: Int) {
-        if (Column.entries[columnIndex] != Column.ENABLED || aValue !is Boolean) {
+        if (!isCellEditable(rowIndex, columnIndex) || aValue !is Boolean) {
             return
         }
-        val language = rows[rowIndex].language ?: return
-        if (!isToggleable(rows[rowIndex])) {
-            return
-        }
+        val language = rows[rowIndex].language
         if (aValue) {
             checked.add(language)
         } else {
@@ -102,56 +111,44 @@ class EnabledLanguagesTableModel(
         fireTableRowsUpdated(rowIndex, rowIndex)
     }
 
-    fun selectedLanguages(): Set<Language> {
-        val selected = EnumSet.noneOf(Language::class.java)
-        selected.addAll(checked)
-        rows.filter { isConnectedOnly(it) }.forEach { row -> row.language?.let { selected.remove(it) } }
-        return selected
+    fun selectedLanguages(): Set<Language> = EnumSet.copyOf(checked)
+
+    private fun standaloneOnly(languages: Set<Language>): Set<Language> =
+        EnumSet.noneOf(Language::class.java).apply { languages.filterTo(this) { it in standaloneLanguages } }
+
+    private fun toRow(status: PluginStatusDto): Row? {
+        val language = status.language ?: return null
+        val connectedOnly = language !in standaloneLanguages
+        val hidden = status.state == PluginStateDto.UNSUPPORTED || (status.state == PluginStateDto.PREMIUM && !connectedOnly)
+        return if (hidden) null else Row(language, status, connectedOnly)
     }
 
-    private fun statusCell(row: PluginStatusDto): LanguageStatusCell {
-        if (isConnectedOnly(row)) {
-            return LanguageStatusCell(PluginStateDto.DISABLED, label = CONNECTED_ONLY_STATUS, muted = true)
+    private fun sortRows() {
+        rows = listed.sortedWith(
+            compareBy<Row> { it.connectedOnly }
+                .thenBy { it.language !in saved }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.status.pluginName.orEmpty() },
+        )
+        fireTableDataChanged()
+    }
+
+    private fun statusCell(row: Row): LanguageStatusCell {
+        if (row.connectedOnly) {
+            return LanguageStatusCell.Muted(CONNECTED_ONLY_STATUS)
         }
-        val state = displayedState(row)
-        val label = if (state == PluginStateDto.DOWNLOADING) "Installing..." else null
-        return LanguageStatusCell(state, pendingChange(row), label)
+        val state = if (row.language in saved) row.status.state else PluginStateDto.DISABLED
+        val label = if (state == PluginStateDto.DOWNLOADING) "Installing..." else state.label
+        return LanguageStatusCell.Status(state, label, pendingChange(row.language))
     }
 
-    private fun displayedState(row: PluginStatusDto): PluginStateDto {
-        val language = row.language
-        if (language != null && language !in saved && row.state != PluginStateDto.PREMIUM && row.state != PluginStateDto.UNSUPPORTED) {
-            return PluginStateDto.DISABLED
-        }
-        return row.state
-    }
-
-    private fun pendingChange(row: PluginStatusDto): PendingLanguageChange? {
-        val language = row.language ?: return null
-        val isOn = isChecked(row)
+    private fun pendingChange(language: Language): PendingLanguageChange? {
+        val isOn = language in checked
         val wasSaved = language in saved
         return when {
             isOn && !wasSaved -> PendingLanguageChange.WILL_ENABLE
             !isOn && wasSaved -> PendingLanguageChange.WILL_DISABLE
             else -> null
         }
-    }
-
-    private fun isChecked(row: PluginStatusDto): Boolean {
-        val language = row.language ?: return false
-        if (isConnectedOnly(row)) {
-            return false
-        }
-        return language in checked
-    }
-
-    private fun isToggleable(row: PluginStatusDto): Boolean {
-        return row.language != null && !isConnectedOnly(row) && row.state != PluginStateDto.PREMIUM && row.state != PluginStateDto.UNSUPPORTED
-    }
-
-    private fun isConnectedOnly(row: PluginStatusDto): Boolean {
-        val language = row.language ?: return false
-        return language !in standaloneLanguages
     }
 
     companion object {

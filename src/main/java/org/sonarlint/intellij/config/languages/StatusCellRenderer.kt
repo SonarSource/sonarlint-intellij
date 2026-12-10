@@ -22,14 +22,13 @@ package org.sonarlint.intellij.config.languages
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
-import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
-import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import javax.swing.BoxLayout
+import javax.swing.Icon
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JTable
@@ -40,19 +39,17 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 private val COLOR_GREEN = JBColor(Color(34, 139, 34), Color(80, 200, 80))
 private val COLOR_BLUE = JBColor(Color(30, 100, 200), Color(100, 160, 255))
 private val COLOR_RED = JBColor(Color(180, 30, 30), Color(230, 80, 80))
-private val COLOR_GREY = JBColor(Color(120, 120, 120), Color(160, 160, 160))
 private val COLOR_YELLOW = JBColor(Color(153, 110, 0), Color(230, 180, 50))
-private val CELL_PADDING = JBUI.Borders.empty(0, 8)
-private const val CHIP_SIZE = 8
-private const val CHIP_TEXT_GAP = 10
+private const val DOT_SIZE = 8
+private const val DOT_TEXT_GAP = 10
 
-internal fun statusColor(state: PluginStateDto): Color = when (state) {
+internal fun statusColor(state: PluginStateDto, defaultForeground: Color): Color = when (state) {
     PluginStateDto.ACTIVE -> COLOR_GREEN
     // Synced from the server and ready to use, so it must not look in progress.
     PluginStateDto.SYNCED -> COLOR_BLUE
     PluginStateDto.FAILED -> COLOR_RED
-    PluginStateDto.DISABLED -> COLOR_GREY
-    else -> COLOR_YELLOW
+    PluginStateDto.DOWNLOADING -> COLOR_YELLOW
+    PluginStateDto.DISABLED, PluginStateDto.PREMIUM, PluginStateDto.UNSUPPORTED -> defaultForeground
 }
 
 internal fun pendingLanguageChangeColor(change: PendingLanguageChange): Color = when (change) {
@@ -60,46 +57,42 @@ internal fun pendingLanguageChangeColor(change: PendingLanguageChange): Color = 
     PendingLanguageChange.WILL_DISABLE -> COLOR_RED
 }
 
-class StatusCellRenderer : TableCellRenderer {
+/** Scales when painted and measured, so that it follows the IDE moving between displays with different DPIs. */
+private class DotIcon(var color: Color) : Icon {
+    override fun getIconWidth(): Int = JBUI.scale(DOT_SIZE)
 
-    private val chip = object : JPanel() {
-        var color: Color = COLOR_GREY
-        init {
-            isOpaque = false
-            preferredSize = Dimension(JBUI.scale(CHIP_SIZE) + JBUI.scale(CHIP_TEXT_GAP), 0)
-        }
-        override fun paintComponent(g: Graphics) {
-            val size = JBUI.scale(CHIP_SIZE)
-            val g2 = g.create() as Graphics2D
+    override fun getIconHeight(): Int = JBUI.scale(DOT_SIZE)
+
+    override fun paintIcon(c: Component?, g: Graphics, x: Int, y: Int) {
+        val g2 = g.create() as Graphics2D
+        try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g2.color = color
-            g2.fillOval(0, (height - size) / 2, size, size)
+            g2.fillOval(x, y, iconWidth, iconHeight)
+        } finally {
             g2.dispose()
         }
     }
+}
+
+class StatusCellRenderer : TableCellRenderer {
+
+    private val dot = DotIcon(JBColor.GRAY)
 
     private val textLabel = JLabel().apply {
         horizontalAlignment = SwingConstants.LEFT
-        alignmentY = Component.CENTER_ALIGNMENT
     }
 
     private val pendingLabel = JLabel().apply {
         horizontalAlignment = SwingConstants.LEFT
-        alignmentY = Component.CENTER_ALIGNMENT
         isVisible = false
     }
 
-    private val textRow = JPanel().apply {
+    private val cell = JPanel().apply {
         layout = BoxLayout(this, BoxLayout.X_AXIS)
-        isOpaque = false
+        isOpaque = true
         add(textLabel)
         add(pendingLabel)
-    }
-
-    private val cell = JPanel(BorderLayout()).apply {
-        isOpaque = true
-        add(chip, BorderLayout.WEST)
-        add(textRow, BorderLayout.CENTER)
     }
 
     override fun getTableCellRendererComponent(table: JTable, value: Any?, isSelected: Boolean, hasFocus: Boolean, row: Int, column: Int): Component {
@@ -107,33 +100,32 @@ class StatusCellRenderer : TableCellRenderer {
         val fg = if (isSelected) table.selectionForeground else table.foreground
 
         cell.background = bg
-        textLabel.background = bg
-        cell.border = CELL_PADDING
+        cell.border = JBUI.Borders.empty(0, 8)
         textLabel.toolTipText = null
-        chip.isVisible = false
+        textLabel.text = null
+        textLabel.icon = null
         pendingLabel.isVisible = false
         pendingLabel.text = null
 
-        val status = when (value) {
-            is LanguageStatusCell -> value
-            is PluginStateDto -> LanguageStatusCell(value)
-            else -> null
-        }
-        if (status != null) {
+        if (value is LanguageStatusCell) {
             val color = when {
                 isSelected -> fg
-                status.muted -> UIUtil.getLabelDisabledForeground()
-                status.state == PluginStateDto.DISABLED -> fg
-                else -> statusColor(status.state)
+                else -> when (value) {
+                    is LanguageStatusCell.Muted -> UIUtil.getLabelDisabledForeground()
+                    is LanguageStatusCell.Status -> statusColor(value.state, fg)
+                }
             }
-            textLabel.text = status.label ?: status.state.label
+            dot.color = color
+            textLabel.text = value.label
             textLabel.foreground = color
-            chip.color = color
-            chip.isVisible = true
-            status.pendingChange?.let { pending ->
-                pendingLabel.text = " ${pending.suffix}"
-                pendingLabel.foreground = if (isSelected) fg else pendingLanguageChangeColor(pending)
-                pendingLabel.isVisible = true
+            textLabel.icon = dot
+            textLabel.iconTextGap = JBUI.scale(DOT_TEXT_GAP)
+            if (value is LanguageStatusCell.Status) {
+                value.pendingChange?.let { pending ->
+                    pendingLabel.text = " ${pending.suffix}"
+                    pendingLabel.foreground = if (isSelected) fg else pendingLanguageChangeColor(pending)
+                    pendingLabel.isVisible = true
+                }
             }
         }
 
