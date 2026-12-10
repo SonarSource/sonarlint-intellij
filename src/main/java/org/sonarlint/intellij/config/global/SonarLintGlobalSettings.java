@@ -86,7 +86,7 @@ public final class SonarLintGlobalSettings {
     this.secretsNeverBeenAnalysed = original.secretsNeverBeenAnalysed;
     this.taintVulnerabilitiesTabDisclaimerDismissed = original.taintVulnerabilitiesTabDisclaimerDismissed;
     this.neverDownloadCFamilyAnalyzer = original.neverDownloadCFamilyAnalyzer;
-    this.enabledLanguageNames = original.enabledLanguageNames == null ? null : new ArrayList<>(original.enabledLanguageNames);
+    this.enabledLanguageNames = original.enabledLanguageNames;
 
     this.servers = new LinkedList<>(original.servers);
     this.fileExclusions = new LinkedList<>(original.fileExclusions);
@@ -279,7 +279,7 @@ public final class SonarLintGlobalSettings {
   }
 
   public void setEnabledLanguageNames(@Nullable List<String> enabledLanguageNames) {
-    this.enabledLanguageNames = enabledLanguageNames == null ? null : new ArrayList<>(enabledLanguageNames);
+    this.enabledLanguageNames = enabledLanguageNames == null ? null : List.copyOf(enabledLanguageNames);
   }
 
   public static class Rule {
