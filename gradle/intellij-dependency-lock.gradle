@@ -5,17 +5,6 @@
 // are environment-dependent: they change between local IDE installations (*_HOME env vars) and
 // downloaded IDEs, and between different IDE build numbers. Everything else is fully locked.
 
-// A local -SNAPSHOT of SonarLint Core changes the graph (BOM versions included). The committed
-// lock state still pins the release, so strict locking rejects the snapshot. Skip locking only then.
-def coreVersion = (rootProject.file("gradle/libs.versions.toml").text =~ /(?m)^sonarlint-core\s*=\s*"([^"]+)"/)
-if (coreVersion.find() && coreVersion.group(1).endsWith("-SNAPSHOT")) {
-    gradle.projectsEvaluated {
-        configurations.configureEach {
-            resolutionStrategy.deactivateDependencyLocking()
-        }
-    }
-}
-
 dependencyLocking {
     lockAllConfigurations()
     ignoredDependencies.addAll(
