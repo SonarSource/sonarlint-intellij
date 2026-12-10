@@ -208,49 +208,29 @@ object EnabledLanguages {
      * @param isModuleEnabled tells whether the IDE module or plugin with the given ID is enabled
      */
     internal fun defaultEnabledLanguages(isModuleEnabled: (String) -> Boolean): Set<Language> {
-        val enabled = languagesEnabledByDefault(isModuleEnabled)
-        enabled.retainAll(supportedLanguagesInStandaloneMode(isModuleEnabled))
-        return enabled
+        val defaults = EnumSet.of(Language.SECRETS, Language.TEXT)
+        defaults.addAll(languagesOfTheIde(isModuleEnabled))
+        return defaults
     }
 
     /**
-     * Secrets and Text are included everywhere. IntelliJ IDEA (the IDE with the Java module) adds exactly Java and
-     * Kotlin, even when plugins bring the modules of other languages (e.g. JavaScript, Python or PHP in Ultimate).
-     * Any other IDE adds the languages of the modules that make that IDE: C and C++ in CLion, C# in Rider, Python in
-     * PyCharm, PHP in PhpStorm, JavaScript, TypeScript and HTML in WebStorm, Ruby in RubyMine and Go in GoLand.
+     * Secrets and Text are included everywhere. On top of them, an IDE gets the languages of the one module that makes it,
+     * the first matching in this order, because IDEs bundle the modules of other languages: CLion brings Python, and
+     * Rider, PhpStorm, PyCharm, RubyMine and GoLand bring JavaScript. IntelliJ IDEA (the Java module) adds exactly Java and
+     * Kotlin, even when plugins bring the modules of other languages (e.g. JavaScript, Python or PHP in Ultimate). Then
+     * C and C++ in CLion, C# in Rider, PHP in PhpStorm, Python in PyCharm, Ruby in RubyMine, Go in GoLand and, checked
+     * last because so many IDEs bundle it, JavaScript, TypeScript and HTML in WebStorm.
      */
-    private fun languagesEnabledByDefault(isModuleEnabled: (String) -> Boolean): MutableSet<Language> {
-        val defaults = EnumSet.of(Language.SECRETS, Language.TEXT)
-        if (isModuleEnabled(JAVA_MODULE_ID)) {
-            defaults.add(Language.JAVA)
-            defaults.add(Language.KOTLIN)
-            return defaults
-        }
-        if (isModuleEnabled(CLION_MODULE_ID)) {
-            defaults.add(Language.C)
-            defaults.add(Language.CPP)
-        }
-        if (isModuleEnabled(RIDER_MODULE_ID)) {
-            defaults.add(Language.CS)
-        }
-        if (isModuleEnabled(PHP_PLUGIN_ID)) {
-            defaults.add(Language.PHP)
-        }
-        if (isModuleEnabled(PYTHON_MODULE_ID)) {
-            defaults.add(Language.PYTHON)
-        }
-        if (isModuleEnabled(JAVASCRIPT_MODULE_ID)) {
-            defaults.add(Language.JS)
-            defaults.add(Language.TS)
-            defaults.add(Language.HTML)
-        }
-        if (isModuleEnabled(RUBY_MODULE_ID)) {
-            defaults.add(Language.RUBY)
-        }
-        if (isModuleEnabled(GO_PLUGIN_ID)) {
-            defaults.add(Language.GO)
-        }
-        return defaults
+    private fun languagesOfTheIde(isModuleEnabled: (String) -> Boolean): Set<Language> = when {
+        isModuleEnabled(JAVA_MODULE_ID) -> EnumSet.of(Language.JAVA, Language.KOTLIN)
+        isModuleEnabled(CLION_MODULE_ID) -> EnumSet.of(Language.C, Language.CPP)
+        isModuleEnabled(RIDER_MODULE_ID) -> EnumSet.of(Language.CS)
+        isModuleEnabled(PHP_PLUGIN_ID) -> EnumSet.of(Language.PHP)
+        isModuleEnabled(PYTHON_MODULE_ID) -> EnumSet.of(Language.PYTHON)
+        isModuleEnabled(RUBY_MODULE_ID) -> EnumSet.of(Language.RUBY)
+        isModuleEnabled(GO_PLUGIN_ID) -> EnumSet.of(Language.GO)
+        isModuleEnabled(JAVASCRIPT_MODULE_ID) -> EnumSet.of(Language.JS, Language.TS, Language.HTML)
+        else -> emptySet()
     }
 
     @JvmStatic

@@ -76,6 +76,36 @@ class EnabledLanguagesTests {
     }
 
     @Test
+    fun should_only_enable_c_and_cpp_in_clion_even_though_it_bundles_python() {
+        assertThat(defaultsWith(CLION_MODULE, PYTHON_MODULE)).containsExactlyInAnyOrder(Language.SECRETS, Language.TEXT, Language.C, Language.CPP)
+    }
+
+    @Test
+    fun should_only_enable_cs_in_rider_even_though_it_bundles_javascript() {
+        assertThat(defaultsWith(RIDER_MODULE, JAVASCRIPT_MODULE)).containsExactlyInAnyOrder(Language.SECRETS, Language.TEXT, Language.CS)
+    }
+
+    @Test
+    fun should_only_enable_php_in_phpstorm_even_though_it_bundles_javascript() {
+        assertThat(defaultsWith(PHP_PLUGIN, JAVASCRIPT_MODULE)).containsExactlyInAnyOrder(Language.SECRETS, Language.TEXT, Language.PHP)
+    }
+
+    @Test
+    fun should_only_enable_python_in_pycharm_even_though_it_bundles_javascript() {
+        assertThat(defaultsWith(PYTHON_MODULE, JAVASCRIPT_MODULE)).containsExactlyInAnyOrder(Language.SECRETS, Language.TEXT, Language.PYTHON)
+    }
+
+    @Test
+    fun should_only_enable_ruby_in_rubymine_even_though_it_bundles_javascript() {
+        assertThat(defaultsWith(RUBY_MODULE, JAVASCRIPT_MODULE)).containsExactlyInAnyOrder(Language.SECRETS, Language.TEXT, Language.RUBY)
+    }
+
+    @Test
+    fun should_only_enable_go_in_goland_even_though_it_bundles_javascript() {
+        assertThat(defaultsWith(GO_PLUGIN, JAVASCRIPT_MODULE)).containsExactlyInAnyOrder(Language.SECRETS, Language.TEXT, Language.GO)
+    }
+
+    @Test
     fun should_only_enable_secrets_and_text_by_default_in_other_ides() {
         assertThat(defaultsWith()).containsExactlyInAnyOrder(Language.SECRETS, Language.TEXT)
     }
