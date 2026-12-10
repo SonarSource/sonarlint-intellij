@@ -1,6 +1,6 @@
-SonarLint for IntelliJ uses third-party libraries or other resources
-that may be distributed under licenses different than the SonarLint for
-IntelliJ software.
+SonarQube for IDE: IntelliJ uses third-party libraries or other resources
+that may be distributed under licenses different than the SonarQube for
+IDE: IntelliJ software.
 
 This build does not bundle a proprietary Sonar analyzer. The Java analyzer
 and the OmniSharp plugin are covered by NOTICE.txt. Other Sonar analyzers
