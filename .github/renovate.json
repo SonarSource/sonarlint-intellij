@@ -16,6 +16,14 @@
       "allowedVersions": "!/-ij/"
     },
     {
+      "description": "Served to SLOOP in tests: they must stay on the versions SonarLint Core downloads (checkFakeBinariesVersions), so they follow sonarlint-core by hand",
+      "matchPackageNames": [
+        "org.sonarsource.iac:sonar-iac-plugin",
+        "org.sonarsource.text:sonar-text-plugin"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Regenerate Gradle lockfiles after dependency updates",
       "matchManagers": [
         "gradle",

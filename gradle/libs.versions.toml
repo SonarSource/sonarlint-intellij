@@ -4,7 +4,6 @@ sonarlint-core = "12.6.0.88628"
 sonarqube-cli = "1.11.0.16877"
 
 sonar-java = "9.0.0.60184"
-sonar-java-symbolic = "8.16.4.1912"
 sonar-omnisharp = "1.51.0.102263"
 # Not bundled: served to SLOOP by the fake binaries server in tests. They must match the plugin versions of the SonarLint Core
 # build (ondemand/plugins.properties in sonarlint-core), which the checkFakeBinariesVersions task verifies.
