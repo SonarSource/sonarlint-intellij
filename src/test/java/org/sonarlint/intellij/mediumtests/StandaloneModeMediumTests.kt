@@ -37,7 +37,6 @@ import org.sonarlint.intellij.analysis.AnalysisResult
 import org.sonarlint.intellij.analysis.AnalysisSubmitter
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.core.BackendService
-import org.sonarlint.intellij.enableLanguagesForAnalysis
 import org.sonarlint.intellij.finding.issue.LiveIssue
 import org.sonarlint.intellij.fs.VirtualFileEvent
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
@@ -131,7 +130,7 @@ class StandaloneModeMediumTests : AbstractSonarLintLightTests() {
     }
 
     private fun analyzeFile(relativePath: String, vararg languages: Language): Collection<LiveIssue> {
-        enableLanguagesForAnalysis(project, module, languages.toSet())
+        enableLanguagesForAnalysis(languages.toSet())
         val file = createRealFile(relativePath)
         val resultRef = AtomicReference<AnalysisResult>()
         val errorRef = AtomicReference<Throwable>()

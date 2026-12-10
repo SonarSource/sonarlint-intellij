@@ -34,7 +34,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
  * - saved names are an explicit choice, even when they match the defaults or are empty. Unknown names are ignored;
  * - the result is always limited to the languages that standalone mode supports in this IDE.
  *
- * Rule for writing, see [select]: every writer (settings panel, accepted suggestion, ...) goes through [select]. It saves
+ * Rule for writing, see [select] and [enable]: every writer (settings panel, accepted suggestion, ...) goes through them. They save
  * the selection as an explicit list only when it differs from the current one, so saving settings without changing the
  * languages keeps following the defaults. Nothing goes back to `null` once the user has chosen.
  */
@@ -50,28 +50,27 @@ object LanguageEnablement {
     }
 
     /**
-     * Writes [languages], limited to the ones standalone mode supports, into [settings].
-     *
-     * @return false when this is already the selection, in which case [settings] are left untouched
+     * Writes [languages], limited to the ones standalone mode supports, into [settings]. Settings already holding this
+     * selection are left untouched. Does not tell SLCORE: [BackendService] does that when the settings are applied.
      */
-    fun select(settings: SonarLintGlobalSettings, languages: Set<Language>): Boolean {
+    fun select(settings: SonarLintGlobalSettings, languages: Set<Language>) {
         val supported = languages.intersect(EnabledLanguages.supportedLanguagesInStandaloneMode)
-        if (supported == selection(settings)) {
-            return false
+        if (supported != selection(settings)) {
+            settings.enabledLanguageNames = supported.map { it.name }.sorted()
         }
-        settings.enabledLanguageNames = supported.map { it.name }.sorted()
-        return true
     }
 
-    /** Turns [languages] on or off in the saved global settings and tells SLCORE about the resulting selection. */
-    fun setEnabled(languages: Set<Language>, enabled: Boolean) {
-        val next = current().toMutableSet()
-        if (enabled) {
-            next.addAll(languages)
-        } else {
-            next.removeAll(languages)
+    /**
+     * Turns [languages] on in the saved global settings and tells SLCORE about the resulting selection. Nothing is saved
+     * nor sent when they are all enabled already, or not supported by standalone mode in this IDE.
+     */
+    fun enable(languages: Set<Language>) {
+        val settings = getGlobalSettings()
+        val current = selection(settings)
+        val next = current + languages.intersect(EnabledLanguages.supportedLanguagesInStandaloneMode)
+        if (next != current) {
+            select(settings, next)
+            getService(BackendService::class.java).setStandaloneEnabledLanguages(next)
         }
-        select(getGlobalSettings(), next)
-        getService(BackendService::class.java).setEnabledLanguages(current())
     }
 }

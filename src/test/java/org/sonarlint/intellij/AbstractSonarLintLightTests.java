@@ -42,7 +42,6 @@ import com.intellij.openapi.ui.TestDialogManager;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vcs.annotate.AnnotationsPreloader;
 import com.intellij.openapi.vfs.LocalFileSystem;
-import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.psi.PsiFile;
@@ -56,16 +55,21 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.io.file.PathUtils;
+import org.awaitility.Awaitility;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.AfterTestExecutionCallback;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.sonarlint.intellij.analysis.AnalysisReadinessCache;
 import org.sonarlint.intellij.analysis.AnalysisStatus;
 import org.sonarlint.intellij.analysis.RunningAnalysesTracker;
 import org.sonarlint.intellij.common.ui.SonarLintConsole;
@@ -76,11 +80,16 @@ import org.sonarlint.intellij.config.global.credentials.CredentialsService;
 import org.sonarlint.intellij.config.module.SonarLintModuleSettings;
 import org.sonarlint.intellij.config.project.SonarLintProjectSettings;
 import org.sonarlint.intellij.core.BackendService;
+import org.sonarlint.intellij.core.LanguageEnablement;
 import org.sonarlint.intellij.fixtures.AbstractLightTests;
 import org.sonarlint.intellij.messages.ProjectConfigurationListener;
 import org.sonarlint.intellij.ui.SonarLintConsoleTestImpl;
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto;
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto;
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language;
 
 import static com.intellij.notification.NotificationsManager.getNotificationsManager;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.sonarlint.intellij.common.util.SonarLintUtils.getService;
 import static org.sonarlint.intellij.config.Settings.getSettingsFor;
 
@@ -199,6 +208,33 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
       AnalysisStatus.get(getProject()).stopRun();
     }
     Disposer.dispose(disposable);
+    resetEnabledLanguages();
+    cleanSharedAnalysisSourceRoot();
+  }
+
+  /** Back to the languages enabled by default, in the settings and on the backend, so a selection never leaks to the next test. */
+  private void resetEnabledLanguages() {
+    if (getGlobalSettings().getEnabledLanguageNames() != null) {
+      getGlobalSettings().setEnabledLanguageNames(null);
+      realBackendService.setStandaloneEnabledLanguages(LanguageEnablement.INSTANCE.current());
+    }
+  }
+
+  /** Empties the shared source root, but keeps the directory: the backend caches it as the base directory. */
+  private void cleanSharedAnalysisSourceRoot() {
+    if (sharedAnalysisSourceRoot == null) {
+      return;
+    }
+    var root = sharedAnalysisSourceRoot;
+    runFixtureIo(() -> {
+      try (var children = Files.list(root)) {
+        for (var child : children.toList()) {
+          PathUtils.delete(child);
+        }
+      }
+      LocalFileSystem.getInstance().refreshNioFiles(List.of(root), false, true, null);
+      return null;
+    });
   }
 
   protected void clearNotifications() {
@@ -285,12 +321,6 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
     return runFixtureIo(() -> {
       Files.createDirectories(file.getParent());
       var fileSystem = LocalFileSystem.getInstance();
-      var existingFile = fileSystem.refreshAndFindFileByNioFile(file);
-      if (existingFile != null) {
-        // The shared source root keeps files from earlier tests. Writing through the VFS reloads their open documents.
-        WriteAction.runAndWait(() -> VfsUtil.saveText(existingFile, text));
-        return ReadAction.compute(() -> PsiManager.getInstance(project).findFile(existingFile));
-      }
       Files.writeString(file, text);
       var virtualFile = fileSystem.refreshAndFindFileByNioFile(file);
       if (virtualFile == null) {
@@ -321,6 +351,31 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
       }
     }));
     return sourceRoot;
+  }
+
+  protected void waitUntilAnalysisReady() {
+    Awaitility.await().atMost(30, TimeUnit.SECONDS).untilAsserted(() -> {
+      var readiness = getService(getProject(), AnalysisReadinessCache.class);
+      assertThat(readiness.isModuleReady(getModule())).isTrue();
+      assertThat(readiness.isProjectReady()).isTrue();
+    });
+  }
+
+  /**
+   * Turns languages on through the production selection API and waits until the backend has loaded them and analysis is ready.
+   * Only the default languages are enabled otherwise. The selection is reset after each test.
+   */
+  protected void enableLanguagesForAnalysis(Set<Language> languages) {
+    LanguageEnablement.INSTANCE.enable(languages);
+    Awaitility.await().atMost(60, TimeUnit.SECONDS).untilAsserted(() -> {
+      var statuses = getService(BackendService.class).getStandalonePluginStatuses().get(20, TimeUnit.SECONDS);
+      var stateByLanguage = statuses.getPluginStatuses().stream()
+        .collect(Collectors.toMap(PluginStatusDto::getLanguage, PluginStatusDto::getState, (first, second) -> first));
+      for (var language : languages) {
+        assertThat(stateByLanguage.get(language)).isIn(PluginStateDto.ACTIVE, PluginStateDto.SYNCED);
+      }
+    });
+    waitUntilAnalysisReady();
   }
 
   protected static <T> T runFixtureIo(Callable<T> task) {
