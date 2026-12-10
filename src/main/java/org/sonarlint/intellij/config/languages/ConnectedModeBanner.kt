@@ -17,7 +17,7 @@
  * License along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02
  */
-package org.sonarlint.intellij.config.project.supported.languages
+package org.sonarlint.intellij.config.languages
 
 import com.intellij.ide.BrowserUtil
 import com.intellij.ui.HyperlinkLabel
@@ -25,6 +25,7 @@ import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import java.awt.Color
 import java.awt.FlowLayout
 import java.awt.Font
 import java.awt.GridBagConstraints
@@ -32,41 +33,20 @@ import java.awt.GridBagLayout
 import javax.swing.BorderFactory
 import javax.swing.JButton
 import javax.swing.JPanel
-import javax.swing.JTable
-import javax.swing.table.TableCellRenderer
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.documentation.SonarLintDocumentation
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
-/** Look shared by the tables listing languages and their analyzer status. */
-fun configureLanguageStatusTable(table: JTable) {
-    table.rowHeight = 26
-    table.setShowGrid(false)
-    table.intercellSpacing = JBUI.emptySize()
-    table.tableHeader.reorderingAllowed = false
-}
-
-class LanguageColumn(val index: Int, val renderer: TableCellRenderer, val preferredWidth: Int)
-
-/** Setting a new model recreates the columns, so call it again after each `table.model = ...`. */
-fun applyColumnRenderers(table: JTable, columns: List<LanguageColumn>) {
-    columns.forEach { column ->
-        table.columnModel.getColumn(column.index).apply {
-            cellRenderer = column.renderer
-            preferredWidth = column.preferredWidth
-        }
-    }
-}
+private val BACKGROUND_COLOR = JBColor(Color(242, 243, 245), Color(49, 52, 56))
+private val BORDER_COLOR = JBColor(Color(210, 212, 216), Color(69, 73, 78))
 
 /**
  * Banner inviting to set up connected mode. Hovering "extended language support" lists the languages only available
  * in connected mode, see [showExtendedLanguages].
  */
 class ConnectedModeBanner(
-    background: JBColor,
-    border: JBColor,
     onSetupConnectedMode: () -> Unit,
 ) : JPanel(GridBagLayout()) {
 
@@ -75,8 +55,8 @@ class ConnectedModeBanner(
     }
 
     init {
-        this.background = background
-        this.border = BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(border), JBUI.Borders.empty(10, 14))
+        background = BACKGROUND_COLOR
+        border = BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDER_COLOR), JBUI.Borders.empty(10, 14))
         val gbc = GridBagConstraints().apply {
             gridx = 0
             anchor = GridBagConstraints.WEST
