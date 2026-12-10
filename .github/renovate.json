@@ -19,7 +19,9 @@
       "description": "Served to SLOOP in tests: they must stay on the versions SonarLint Core downloads (checkFakeBinariesVersions), so they follow sonarlint-core by hand",
       "matchPackageNames": [
         "org.sonarsource.iac:sonar-iac-plugin",
-        "org.sonarsource.text:sonar-text-plugin"
+        "org.sonarsource.text:sonar-text-plugin",
+        "org.sonarsource.kotlin:sonar-kotlin-plugin",
+        "org.sonarsource.xml:sonar-xml-plugin"
       ],
       "enabled": false
     },

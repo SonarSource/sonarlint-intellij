@@ -130,6 +130,8 @@ dependencies {
     "sqplugins"(libs.bundles.sonar.analyzers)
     "fakeBinaries"(libs.sonar.iac)
     "fakeBinaries"(libs.sonar.text)
+    "fakeBinaries"(libs.sonar.kotlin)
+    "fakeBinaries"(libs.sonar.xml)
     "sloop"("org.sonarsource.sonarlint.core:sonarlint-backend-cli:${libs.versions.sonarlint.core.get()}:no-arch@zip")
     "sonarqubeCli"("org.sonarsource.cli:sonarqube-cli:${libs.versions.sonarqube.cli.get()}:$sonarQubeCliPlatform")
 }
