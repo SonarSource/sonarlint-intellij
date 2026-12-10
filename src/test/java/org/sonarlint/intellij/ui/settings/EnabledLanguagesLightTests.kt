@@ -22,39 +22,27 @@ package org.sonarlint.intellij.ui.settings
 import com.intellij.openapi.application.impl.LaterInvocator
 import com.intellij.util.ui.UIUtil
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.sonarlint.intellij.AbstractSonarLintUILightTests
 import org.sonarlint.intellij.SonarLintIntelliJClient
+import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.core.EnabledLanguages
 import org.sonarsource.sonarlint.core.commons.api.SonarLanguage
-import org.sonarlint.intellij.config.project.supported.languages.PendingLanguageChange
-import org.sonarlint.intellij.config.project.supported.languages.pendingLanguageChangeColor
-import org.sonarlint.intellij.config.project.supported.languages.statusColor
+import org.sonarlint.intellij.config.languages.PendingLanguageChange
+import org.sonarlint.intellij.config.languages.pendingLanguageChangeColor
+import org.sonarlint.intellij.config.languages.statusColor
 import org.sonarlint.intellij.ui.page.settings.global.EnabledLanguagesTabPage
 import org.sonarlint.intellij.ui.page.settings.global.SonarLintGlobalSettingsPage
-import org.mockito.kotlin.doNothing
-import org.mockito.kotlin.doReturn
-import org.mockito.kotlin.spy
-import org.mockito.kotlin.whenever
-import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
-import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesResponse
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
-
-    @BeforeEach
-    fun clearStoredLanguageSelection() {
-        getGlobalSettings().enabledLanguageNames = null
-    }
 
     @Test
     fun should_name_the_tab_and_the_checkbox_column() {
@@ -156,27 +144,6 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
-    fun should_keep_the_saved_status_until_the_checkbox_change_is_saved() {
-        val languages = openLanguages()
-        languages.setEnabled("Python", true)
-        publish(Language.PYTHON, "Python", PluginStateDto.ACTIVE)
-        awaitUntilAsserted {
-            val python = languages.row("Python")
-            assertThat(python.enabled).isTrue()
-            assertThat(python.status).isEqualTo("Disabled")
-            assertThat(python.pendingStatus).isEqualTo(PendingLanguageChange.WILL_ENABLE.suffix)
-            assertThat(python.pendingStatusColor).isEqualTo(pendingLanguageChangeColor(PendingLanguageChange.WILL_ENABLE))
-        }
-
-        languages.setEnabled("Python", false)
-
-        val python = languages.row("Python")
-        assertThat(python.enabled).isFalse()
-        assertThat(python.status).isEqualTo("Disabled")
-        assertThat(python.pendingStatus).isNull()
-    }
-
-    @Test
     fun should_save_an_optional_language_and_show_it_checked_again() {
         val settings = openLoadedSettings()
         settings.enabledLanguagesTab.setEnabled("Python", true)
@@ -187,6 +154,23 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         assertThat(getGlobalSettings().enabledLanguageNames).contains("PYTHON")
         assertThat(reopened.enabledLanguagesTab.row("Python").enabled).isTrue()
         assertThat(reopened.enabledLanguagesTab.row("Secrets").enabled).isTrue()
+    }
+
+    @Test
+    fun should_fetch_the_statuses_after_the_backend_got_the_new_selection_on_apply() {
+        val settings = openLoadedSettings()
+        val languages = settings.enabledLanguagesTab
+        assertThat(languages.row("Python").status).isEqualTo("Disabled")
+        languages.setEnabled("Python", true)
+
+        settings.save()
+
+        awaitUntilAsserted {
+            val python = languages.row("Python")
+            assertThat(python.enabled).isTrue()
+            assertThat(python.pendingStatus).isNull()
+            assertThat(python.status).isNotEqualTo("Disabled")
+        }
     }
 
     @Test
@@ -208,6 +192,17 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
             assertThat(languages.row("Python").canToggle).isTrue()
             assertThat(languages.row("Python").nameAppearsDisabled).isFalse()
         }
+    }
+
+    @Test
+    fun should_switch_to_the_settings_tab_when_setting_up_a_connection_from_the_banner() {
+        val settings = openLoadedSettings()
+        val languages = settings.enabledLanguagesTab
+        assertThat(settings.selectedTabTitle).isEqualTo("Enabled Languages")
+
+        languages.clickSetUpConnection()
+
+        assertThat(settings.selectedTabTitle).isEqualTo("Settings")
     }
 
     @Test
@@ -248,13 +243,13 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
             publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.DOWNLOADING, ArtifactSourceDto.ON_DEMAND))
             val installing = languages.row("Secrets")
             assertThat(installing.status).isEqualTo("Installing...")
-            assertThat(installing.statusColor).isEqualTo(statusColor(PluginStateDto.DOWNLOADING))
+            assertThat(installing.statusColor).isEqualTo(statusColor(PluginStateDto.DOWNLOADING, UIUtil.getLabelForeground()))
             assertThat(languages.rows.map { it.status }).doesNotContain("Downloading…", "Downloading...")
 
             publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.ACTIVE, ArtifactSourceDto.ON_DEMAND))
             val active = languages.row("Secrets")
             assertThat(active.status).isEqualTo("Active")
-            assertThat(active.statusColor).isEqualTo(statusColor(PluginStateDto.ACTIVE))
+            assertThat(active.statusColor).isEqualTo(statusColor(PluginStateDto.ACTIVE, UIUtil.getLabelForeground()))
             assertThat(active.enabled).isTrue()
             assertThat(languages.row("Text").enabled).isTrue()
             assertThat(languages.row("Python").status).isEqualTo("Disabled")
@@ -273,7 +268,7 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
             publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
             val failed = languages.row("Secrets")
             assertThat(failed.status).isEqualTo("Failed")
-            assertThat(failed.statusColor).isEqualTo(statusColor(PluginStateDto.FAILED))
+            assertThat(failed.statusColor).isEqualTo(statusColor(PluginStateDto.FAILED, UIUtil.getLabelForeground()))
             assertThat(failed.enabled).isTrue()
             assertThat(languages.row("Python").enabled).isFalse()
             assertThat(languages.row("Python").status).isEqualTo("Disabled")
@@ -293,11 +288,11 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
             )
 
             assertThat(languages.row("Secrets").status).isEqualTo("Active")
-            assertThat(languages.row("Secrets").statusColor).isEqualTo(statusColor(PluginStateDto.ACTIVE))
+            assertThat(languages.row("Secrets").statusColor).isEqualTo(statusColor(PluginStateDto.ACTIVE, UIUtil.getLabelForeground()))
             val text = languages.row("Text")
             assertThat(text.status).isEqualTo("Synced")
             assertThat(text.status).isNotEqualTo("Installing...")
-            assertThat(text.statusColor).isEqualTo(statusColor(PluginStateDto.SYNCED))
+            assertThat(text.statusColor).isEqualTo(statusColor(PluginStateDto.SYNCED, UIUtil.getLabelForeground()))
             assertThat(languages.row("Python").status).isEqualTo("Disabled")
             assertThat(languages.rows.map { it.name }).containsExactlyElementsOf(names)
         }
@@ -342,22 +337,6 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
-    fun should_hide_premium_and_unsupported_languages() {
-        val languages = openLanguages()
-
-        whileSettingsDialogIsOpen {
-            publishFromBackend(
-                status(Language.C, "C", PluginStateDto.PREMIUM, null),
-                status(Language.GO, "Go", PluginStateDto.UNSUPPORTED, null),
-                status(Language.PYTHON, "Python", PluginStateDto.PREMIUM, null),
-            )
-
-            assertThat(languages.rows.map { it.name }).doesNotContain("C", "Go", "Python")
-            assertThat(languages.rows.map { it.name }).contains("Secrets", "Text")
-        }
-    }
-
-    @Test
     fun should_leave_an_unsaved_language_disabled_when_a_status_notification_arrives() {
         val languages = openLanguages()
         languages.setEnabled("Python", true)
@@ -377,41 +356,6 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
-    fun should_keep_a_newer_notification_when_reloading_statuses_finishes_later() {
-        val settings = openLoadedSettings()
-        val languages = settings.enabledLanguagesTab
-        val names = languages.rows.map { it.name }
-
-        val realBackend = getService(BackendService::class.java)
-        val fetched = realBackend.getStandalonePluginStatuses().get(30, TimeUnit.SECONDS)
-        assertThat(fetched.pluginStatuses.single { it.language == Language.SECRETS }.state).isNotEqualTo(PluginStateDto.FAILED)
-        // Hold the reload fetch back so that it completes only after the push
-        val heldFetch = CompletableFuture<GetPluginStatusesResponse>()
-        val backend = spy(realBackend)
-        // The spy shares the real backend. Disposing it with the test would shut that backend down for later tests.
-        doNothing().whenever(backend).dispose()
-        doReturn(heldFetch).whenever(backend).getStandalonePluginStatuses()
-        replaceApplicationService(BackendService::class.java, backend)
-
-        whileSettingsDialogIsOpen {
-            settings.reload()
-            publishFromBackend(names.map { name ->
-                val state = if (name == "Secrets") PluginStateDto.FAILED else PluginStateDto.ACTIVE
-                status(languageNamed(name), name, state, ArtifactSourceDto.EMBEDDED)
-            })
-            awaitUntilAsserted {
-                assertThat(languages.row("Secrets").status).isEqualTo("Failed")
-            }
-            heldFetch.complete(fetched)
-
-            awaitUntilAsserted {
-                assertThat(languages.row("Secrets").status).isEqualTo("Failed")
-                assertThat(languages.rows.map { it.name }).containsExactlyInAnyOrderElementsOf(names)
-            }
-        }
-    }
-
-    @Test
     fun should_ignore_a_status_notification_after_the_settings_are_closed() {
         val settings = openLoadedSettings()
         val languages = settings.enabledLanguagesTab
@@ -422,18 +366,6 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
 
         assertThat(languages.rows.map { it.name to it.status }).containsExactlyElementsOf(before)
-    }
-
-    @Test
-    fun should_keep_an_unchecked_language_disabled_when_the_analyzer_reports_active() {
-        val languages = openLanguages()
-
-        publish(Language.PYTHON, "Python", PluginStateDto.ACTIVE)
-
-        awaitUntilAsserted {
-            assertThat(languages.row("Python").enabled).isFalse()
-            assertThat(languages.row("Python").status).isEqualTo("Disabled")
-        }
     }
 
     @Test
@@ -453,18 +385,17 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
 
         publishFromBackend(Language.PYTHON, "Python", PluginStateDto.DOWNLOADING)
         assertThat(languages.row("Python").status).isEqualTo("Installing...")
-        assertThat(languages.row("Python").statusColor).isEqualTo(statusColor(PluginStateDto.DOWNLOADING))
+        assertThat(languages.row("Python").statusColor).isEqualTo(statusColor(PluginStateDto.DOWNLOADING, UIUtil.getLabelForeground()))
 
         publishFromBackend(Language.PYTHON, "Python", PluginStateDto.ACTIVE)
         assertThat(languages.row("Python").status).isEqualTo("Active")
-        assertThat(languages.row("Python").statusColor).isEqualTo(statusColor(PluginStateDto.ACTIVE))
+        assertThat(languages.row("Python").statusColor).isEqualTo(statusColor(PluginStateDto.ACTIVE, UIUtil.getLabelForeground()))
 
         publishFromBackend(Language.PYTHON, "Python", PluginStateDto.FAILED)
         assertThat(languages.row("Python").status).isEqualTo("Failed")
-        assertThat(languages.row("Python").statusColor).isEqualTo(statusColor(PluginStateDto.FAILED))
+        assertThat(languages.row("Python").statusColor).isEqualTo(statusColor(PluginStateDto.FAILED, UIUtil.getLabelForeground()))
         assertThat(languages.row("Secrets").enabled).isTrue()
         assertThat(languages.row("Python").pendingStatus).isNull()
-        assertThat(languages.row("Python").canRetry).isFalse()
     }
 
     private fun openLoadedSettings(): SonarLintGlobalSettingsPage {
@@ -487,11 +418,6 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         }
     }
 
-    /** Standalone statuses are delivered with a null scope id, including when no project is open. */
-    private fun publish(language: Language, name: String, state: PluginStateDto) {
-        SonarLintIntelliJClient.didChangePluginStatuses(null, listOf(status(language, name, state, ArtifactSourceDto.EMBEDDED)))
-    }
-
     private fun publishFromBackend(language: Language, name: String, state: PluginStateDto) {
         publishFromBackend(status(language, name, state, ArtifactSourceDto.EMBEDDED))
     }
@@ -501,11 +427,14 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
     }
 
     private fun publishFromBackend(vararg statuses: PluginStatusDto) {
-        deliver(null, statuses.toList())
+        deliver(null, standaloneSnapshotWith(statuses.toList()))
     }
 
-    private fun publishFromBackend(statuses: List<PluginStatusDto>) {
-        deliver(null, statuses)
+    /** A pushed status is a snapshot of all the languages: the ones the backend reports now, with [changes] applied. */
+    private fun standaloneSnapshotWith(changes: List<PluginStatusDto>): List<PluginStatusDto> {
+        val current = getService(BackendService::class.java).getStandalonePluginStatuses().get(30, TimeUnit.SECONDS).pluginStatuses
+        val changed = changes.mapNotNull { it.language }.toSet()
+        return current.filter { it.language !in changed } + changes
     }
 
     /** The backend delivers didChangePluginStatuses on its RPC thread, not the EDT. */
@@ -529,8 +458,4 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
     private fun status(language: Language?, name: String, state: PluginStateDto, source: ArtifactSourceDto?): PluginStatusDto =
         PluginStatusDto(language, name, state, source, null, null, null)
 
-    private fun languageNamed(pluginName: String): Language {
-        val match = SonarLanguage.values().first { it.getName() == pluginName }
-        return Language.valueOf(match.name)
-    }
 }

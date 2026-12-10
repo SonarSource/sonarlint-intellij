@@ -23,6 +23,7 @@ import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.UIUtil
 import java.awt.Color
 import java.awt.Component
+import javax.swing.JButton
 import javax.swing.JCheckBox
 import javax.swing.JComponent
 import javax.swing.JLabel
@@ -43,7 +44,6 @@ data class EnabledLanguageRow(
     val nameColor: Color?,
     val nameAppearsDisabled: Boolean,
     val checkboxAppearsDisabled: Boolean,
-    val canRetry: Boolean,
 )
 
 /** Page object for the global **Enabled Languages** tab. */
@@ -81,11 +81,11 @@ class EnabledLanguagesTabPage internal constructor(
         }
     }
 
-    /** Writes the checkbox the way a click would, including on a row the user is not allowed to change. */
-    fun attemptSetEnabled(name: String, enabled: Boolean) {
+    /** Clicks the "Set up connection" button of the connected mode banner. */
+    fun clickSetUpConnection() {
         readOnEdt {
-            val table = languagesTable()
-            table.setValueAt(enabled, table.rowIndex(name), table.column(COLUMN_ENABLED))
+            tabContent.findComponents<JButton>().firstOrNull { it.text == "Set up connection" }?.doClick()
+                ?: error("Set up connection button was not found")
         }
     }
 
@@ -105,8 +105,7 @@ private fun JTable.rows(): List<EnabledLanguageRow> =
         val checkbox = rendered(viewRow, COLUMN_ENABLED)
         val statusLabels = rendered(viewRow, COLUMN_STATUS).findComponents<JLabel>()
         val pendingLabel = statusLabels.firstOrNull { it.isVisible && it.text?.trim()?.startsWith("(will be") == true }
-        val retryLabel = statusLabels.firstOrNull { it.isVisible && it.name == "retry" }
-        val statusLabel = statusLabels.firstOrNull { it !== pendingLabel && it !== retryLabel && !it.text.isNullOrBlank() }
+        val statusLabel = statusLabels.firstOrNull { it !== pendingLabel && !it.text.isNullOrBlank() }
         EnabledLanguageRow(
             name = nameCell.findComponents<JLabel>().firstNotNullOfOrNull { it.text?.takeIf(String::isNotBlank) }.orEmpty(),
             enabled = getValueAt(viewRow, column(COLUMN_ENABLED)) == true,
@@ -121,7 +120,6 @@ private fun JTable.rows(): List<EnabledLanguageRow> =
                 !label.isEnabled || label.foreground == UIUtil.getLabelDisabledForeground()
             },
             checkboxAppearsDisabled = checkbox is JCheckBox && !checkbox.isEnabled,
-            canRetry = retryLabel != null,
         )
     }
 

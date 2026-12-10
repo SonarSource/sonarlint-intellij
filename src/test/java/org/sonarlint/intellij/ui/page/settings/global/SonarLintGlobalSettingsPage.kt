@@ -48,6 +48,12 @@ class SonarLintGlobalSettingsPage internal constructor(
             (0 until tabs.tabCount).map { tabs.getTitleAt(it) }
         }
 
+    val selectedTabTitle: String
+        get() = readOnEdt {
+            val tabs = root.findTabbedPane()
+            tabs.getTitleAt(tabs.selectedIndex)
+        }
+
     val enabledLanguagesTab: EnabledLanguagesTabPage
         get() = readOnEdt {
             root.findTabbedPane().selectTab(TAB_ENABLED_LANGUAGES)
