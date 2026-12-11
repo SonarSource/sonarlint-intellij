@@ -64,7 +64,7 @@ jobs:
     env:
       BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
-      - uses: SonarSource/ci-github-actions/get-build-number@43609e4795f6400aa0b66dc1f5277f1fc3fb4768 # 2.6.0
+      - uses: SonarSource/ci-github-actions/get-build-number@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         id: build-number
 
   aws-auth:
@@ -78,14 +78,14 @@ jobs:
       docker_password: ${{ steps.login-ecr.outputs.docker_password_275878209202_dkr_ecr_eu_central_1_amazonaws_com }}
     steps:
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: eu-central-1
           role-to-assume: arn:aws:iam::275878209202:role/deploymentroles/DevInfraSquadDockerImagesAccessRole
 
       - name: Login to Amazon ECR
         id: login-ecr
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
         with:
           mask-password: 'false'
 
@@ -112,7 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: step-security/mise-action@a225bbd7c202ddf57dd76dff22bb7992f6314173 # v5.1.2
+      - uses: step-security/mise-action@0b7e97d1c09b90582cd9b8298da4c13f6b273d5b # v5.3.0
         with:
           persist_github_token: true
           version: 2025.9.12
@@ -125,7 +125,7 @@ jobs:
           echo "ULTIMATE_HOME=${IDEA_ULTIMATE_2024_DIR}" >> $GITHUB_ENV
 
       - name: Configure Gradle
-        uses: SonarSource/ci-github-actions/config-gradle@43609e4795f6400aa0b66dc1f5277f1fc3fb4768 # 2.6.0
+        uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           use-develocity: true
           develocity-url: https://develocity.sonar.build
@@ -134,7 +134,7 @@ jobs:
             /home/runner/.gradle/caches
             /home/runner/.gradle/wrapper
 
-      - uses: SonarSource/ci-github-actions/build-gradle@43609e4795f6400aa0b66dc1f5277f1fc3fb4768 # 2.6.0
+      - uses: SonarSource/ci-github-actions/build-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         id: build_plugin
         with:
           sonar-platform: none
@@ -149,7 +149,7 @@ jobs:
         run: echo "project-version=${PROJECT_VERSION}" >> $GITHUB_OUTPUT
 
       - name: Upload built plugin
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-plugin
           path: |
