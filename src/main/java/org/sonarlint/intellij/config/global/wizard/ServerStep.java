@@ -66,8 +66,6 @@ public class ServerStep extends AbstractWizardStepEx {
   private JTextField nameField;
   private JLabel sonarcloudIcon;
   private JLabel sonarqubeIcon;
-  private JEditorPane sonarcloudText;
-  private JEditorPane sonarqubeText;
   private JButton proxyButton;
   private JEditorPane sonarQubeDescription;
   private JEditorPane sonarCloudDescription;
@@ -187,8 +185,6 @@ public class ServerStep extends AbstractWizardStepEx {
 
     urlText.setEnabled(sq);
     urlLabel.setEnabled(sq);
-    sonarqubeText.setEnabled(sq);
-    sonarcloudText.setEnabled(!sq);
     fireStateChanged();
   }
 
@@ -295,8 +291,6 @@ public class ServerStep extends AbstractWizardStepEx {
   private void createUIComponents() {
     sonarcloudIcon = new JLabel(SonarLintIcons.ICON_SONARQUBE_CLOUD);
     sonarqubeIcon = new JLabel(SonarLintIcons.ICON_SONARQUBE_SERVER);
-    sonarcloudText = SwingHelper.createHtmlViewer(false, null, null, null);
-    sonarqubeText = SwingHelper.createHtmlViewer(false, null, null, null);
     sonarQubeDescription = SwingHelper.createHtmlViewer(false, null, null, null);
     sonarCloudDescription = SwingHelper.createHtmlViewer(false, null, null, null);
     compareProducts = SwingHelper.createHtmlViewer(false, null, null, null);
