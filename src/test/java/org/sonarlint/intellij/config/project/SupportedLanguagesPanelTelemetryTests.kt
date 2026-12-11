@@ -22,6 +22,7 @@ package org.sonarlint.intellij.config.project
 import java.awt.Container
 import java.util.concurrent.CompletableFuture
 import javax.swing.JButton
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
@@ -39,6 +40,7 @@ class SupportedLanguagesPanelTelemetryTests : AbstractSonarLintLightTests() {
 
     private val telemetry: SonarLintTelemetry = mock()
     private val backendService: BackendService = mock()
+    private val panels = mutableListOf<SupportedLanguagesPanel>()
 
     @BeforeEach
     fun setup() {
@@ -48,9 +50,15 @@ class SupportedLanguagesPanelTelemetryTests : AbstractSonarLintLightTests() {
             .thenReturn(CompletableFuture.completedFuture(GetPluginStatusesResponse(emptyList())))
     }
 
+    @AfterEach
+    fun disposePanels() {
+        panels.forEach { it.dispose() }
+        panels.clear()
+    }
+
     @Test
     fun `panel opened telemetry is not sent on load`() {
-        val panel = SupportedLanguagesPanel(project) {}
+        val panel = SupportedLanguagesPanel(project) {}.also { panels.add(it) }
 
         panel.load(projectSettings)
 
@@ -64,11 +72,12 @@ class SupportedLanguagesPanelTelemetryTests : AbstractSonarLintLightTests() {
         settingsPanel.selectSupportedLanguagesTab()
 
         verify(telemetry, timeout(1000)).supportedLanguagesPanelOpened()
+        settingsPanel.dispose()
     }
 
     @Test
     fun `CTA clicked telemetry is sent when setup button is clicked`() {
-        val panel = SupportedLanguagesPanel(project) {}
+        val panel = SupportedLanguagesPanel(project) {}.also { panels.add(it) }
         val setupButton = findButton(panel.component, "Set up connection")
 
         setupButton.doClick()

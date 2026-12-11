@@ -20,8 +20,8 @@
 package org.sonarlint.intellij.config.project.supported.languages
 
 import com.intellij.ide.BrowserUtil
-import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.HyperlinkLabel
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
@@ -43,12 +43,11 @@ import javax.swing.JPanel
 import org.sonarlint.intellij.common.ui.SonarLintConsole
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.config.ConfigurationPanel
+import org.sonarlint.intellij.config.languages.PluginStatusModel
+import org.sonarlint.intellij.config.languages.StatusCellRenderer
 import org.sonarlint.intellij.config.project.SonarLintProjectSettings
-import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.documentation.SonarLintDocumentation
-import org.sonarlint.intellij.messages.PluginStatusChangeListener
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry
-import org.sonarlint.intellij.ui.UiUtils.Companion.runOnUiThread
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
@@ -58,12 +57,17 @@ private val BORDER_COLOR = JBColor(Color(69, 73, 78), Color(69, 73, 78))
 class SupportedLanguagesPanel(
     private val project: Project,
     private val onSetupConnectedMode: () -> Unit,
-) : ConfigurationPanel<SonarLintProjectSettings>, PluginStatusChangeListener {
+) : ConfigurationPanel<SonarLintProjectSettings> {
 
     private val panel = JPanel(BorderLayout())
     private val bannerPanel = JPanel(BorderLayout())
     private val table = JBTable()
-    private var tableModel = SupportedLanguagesTableModel(emptyList())
+    private val tableModel = SupportedLanguagesTableModel(emptyList())
+    private val statuses = PluginStatusModel.forProject(
+        project,
+        onChange = { current -> if (!project.isDisposed) showStatuses(current) },
+        onFetchFailure = { error -> SonarLintConsole.get(project).error("Failed to fetch plugin statuses", error) },
+    )
     private val extendedLangLabel = JBLabel("<html><u>extended language support</u></html>").apply {
         foreground = UIUtil.getLabelForeground()
     }
@@ -82,6 +86,10 @@ class SupportedLanguagesPanel(
         panel.add(northPanel, BorderLayout.NORTH)
         panel.add(scrollPane, BorderLayout.CENTER)
         panel.border = JBUI.Borders.empty(8)
+    }
+
+    fun dispose() {
+        Disposer.dispose(statuses)
     }
 
     private fun buildBanner() {
@@ -176,38 +184,16 @@ class SupportedLanguagesPanel(
 
     override fun load(settings: SonarLintProjectSettings) {
         bannerPanel.isVisible = !settings.isBound
-        fetchAndRefreshStatuses()
+        statuses.refresh()
     }
 
-    private fun fetchAndRefreshStatuses() {
-        getService(BackendService::class.java).getPluginStatuses(project)
-            .thenAccept { response ->
-                val premiumLanguages = response.pluginStatuses
-                    .filter { it.state == PluginStateDto.PREMIUM }
-                    .mapNotNull { it.pluginName }
-                    .sorted()
-                    .joinToString(", ")
-                
-                val filteredStatuses = response.pluginStatuses.filter { it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM }
-                runOnUiThread(project, ModalityState.stateForComponent(panel)) {
-                    if (!project.isDisposed) {
-                        if (premiumLanguages.isNotEmpty()) {
-                            extendedLangLabel.toolTipText = premiumLanguages
-                        }
-                        tableModel = SupportedLanguagesTableModel(filteredStatuses)
-                        table.model = tableModel
-                        applyColumnRenderers()
-                    }
-                }
-            }
-            .exceptionally { error ->
-                SonarLintConsole.get(project).error("Failed to fetch plugin statuses", error)
-                null
-            }
-    }
-
-    override fun pluginStatusesChanged(configScopeId: String?, pluginStatuses: List<PluginStatusDto>) {
-        fetchAndRefreshStatuses()
+    private fun showStatuses(statuses: List<PluginStatusDto>) {
+        val premiumLanguages = statuses.filter { it.state == PluginStateDto.PREMIUM }.mapNotNull { it.pluginName }.sorted()
+        if (premiumLanguages.isNotEmpty()) {
+            extendedLangLabel.toolTipText = premiumLanguages.joinToString(", ")
+        }
+        val visible = statuses.filter { it.state != PluginStateDto.UNSUPPORTED && it.state != PluginStateDto.PREMIUM }
+        tableModel.setStatuses(visible)
     }
 
 }
