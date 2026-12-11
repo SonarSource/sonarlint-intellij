@@ -13,7 +13,7 @@ sonar-kotlin = "3.14.0.11245"
 sonar-xml = "2.20.0.18555"
 
 sonarqube = "7.6.0.18749"
-orchestrator = "6.4.4.4797"
+orchestrator = "6.4.5.4956"
 
 kotlin-plugin = "2.4.21"
 spotless = "8.12.0"
