@@ -131,6 +131,8 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.initialize.Initialize
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.log.LogLevel
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.log.LogRpcService
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.log.SetLogLevelParams
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginRpcService
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.RetryDownloadParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.issue.AddIssueCommentParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.issue.ChangeIssueStatusParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.issue.GetEffectiveIssueDetailsParams
@@ -148,6 +150,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.tracking.TextRangeWit
 import org.sonarsource.sonarlint.core.rpc.protocol.client.telemetry.AcceptedBindingSuggestionParams
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Either
 import org.sonarsource.sonarlint.core.rpc.protocol.common.IssueSeverity
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 import org.sonarsource.sonarlint.core.rpc.protocol.common.RuleType
 import org.sonarsource.sonarlint.core.rpc.protocol.common.SonarCloudRegion
 import org.sonarsource.sonarlint.core.rpc.protocol.common.StandardModeDetails
@@ -169,6 +172,7 @@ class BackendServiceTests : AbstractSonarLintHeavyTests() {
     private lateinit var backendTelemetryService: TelemetryRpcService
     private lateinit var backendAiAgentService: AiAgentRpcService
     private lateinit var taintService: TaintVulnerabilityTrackingRpcService
+    private lateinit var backendPluginService: PluginRpcService
     private lateinit var backendLogService: LogRpcService
     private lateinit var toolWindow: SonarLintToolWindow
     private lateinit var service: BackendService
@@ -199,6 +203,7 @@ class BackendServiceTests : AbstractSonarLintHeavyTests() {
         backendAiAgentService = mock(AiAgentRpcService::class.java)
         taintService = mock(TaintVulnerabilityTrackingRpcService::class.java)
         backendLogService = mock(LogRpcService::class.java)
+        backendPluginService = mock(PluginRpcService::class.java)
         `when`(taintService.listAll(any())).thenReturn(CompletableFuture.completedFuture(ListAllResponse(emptyList())))
         `when`(backend.fileService).thenReturn(backendFileService)
         `when`(backend.connectionService).thenReturn(backendConnectionService)
@@ -212,6 +217,7 @@ class BackendServiceTests : AbstractSonarLintHeavyTests() {
         `when`(backend.aiAgentService).thenReturn(backendAiAgentService)
         `when`(backend.taintVulnerabilityTrackingService).thenReturn(taintService)
         `when`(backend.logService).thenReturn(backendLogService)
+        `when`(backend.pluginService).thenReturn(backendPluginService)
         sloop = mock(Sloop::class.java)
         `when`(sloop.rpcServer).thenReturn(backend)
         `when`(sloop.onExit()).thenReturn(CompletableFuture.completedFuture(null))
@@ -1543,6 +1549,25 @@ class BackendServiceTests : AbstractSonarLintHeavyTests() {
         assertThat(paramsCaptor.firstValue.configurationScopeId).isEqualTo(moduleBackendId(module))
         assertThat(paramsCaptor.firstValue.fileUri.scheme).isEqualTo("file")
         assertThat(paramsCaptor.firstValue.fileUri.path).endsWith("/test.java")
+    }
+
+    @Test
+    fun test_retry_standalone_download() {
+        val request = service.retryStandaloneDownload(Language.CPP)
+
+        val paramsCaptor = argumentCaptor<RetryDownloadParams>()
+        verify(backendPluginService, timeout(500)).retryDownload(paramsCaptor.capture())
+        assertThat(paramsCaptor.firstValue).usingRecursiveComparison().isEqualTo(RetryDownloadParams(null, Language.CPP))
+        request.get(5, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun test_retry_standalone_download_fails_when_the_request_cannot_be_sent() {
+        doThrow(IllegalStateException("backend down")).`when`(backendPluginService).retryDownload(any())
+
+        val request = service.retryStandaloneDownload(Language.CPP)
+
+        assertThatThrownBy { request.get(5, java.util.concurrent.TimeUnit.SECONDS) }.hasCauseInstanceOf(IllegalStateException::class.java)
     }
 
 }

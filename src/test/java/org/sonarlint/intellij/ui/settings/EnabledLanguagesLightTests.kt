@@ -20,24 +20,32 @@
 package org.sonarlint.intellij.ui.settings
 
 import com.intellij.openapi.application.impl.LaterInvocator
+import com.intellij.openapi.util.Disposer
 import com.intellij.util.ui.UIUtil
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.sonarlint.intellij.AbstractSonarLintUILightTests
 import org.sonarlint.intellij.SonarLintIntelliJClient
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
+import org.sonarlint.intellij.config.global.EnabledLanguagesPanel
 import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.core.EnabledLanguages
 import org.sonarsource.sonarlint.core.commons.api.SonarLanguage
 import org.sonarlint.intellij.config.languages.PendingLanguageChange
 import org.sonarlint.intellij.config.languages.pendingLanguageChangeColor
 import org.sonarlint.intellij.config.languages.statusColor
+import org.sonarlint.intellij.fixtures.readOnEdt
 import org.sonarlint.intellij.ui.page.settings.global.EnabledLanguagesTabPage
 import org.sonarlint.intellij.ui.page.settings.global.SonarLintGlobalSettingsPage
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.ArtifactSourceDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
+import java.awt.Component
+import java.awt.Container
+import java.awt.Cursor
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -396,6 +404,123 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
         assertThat(languages.row("Python").statusColor).isEqualTo(statusColor(PluginStateDto.FAILED, UIUtil.getLabelForeground()))
         assertThat(languages.row("Secrets").enabled).isTrue()
         assertThat(languages.row("Python").pendingStatus).isNull()
+        assertThat(languages.row("Python").canRetry).isFalse()
+    }
+
+    @Test
+    fun should_offer_retry_only_for_a_failed_on_demand_analyzer_and_retry_it_on_a_single_left_click() {
+        val retried = mutableListOf<Language>()
+        val languages = openLanguagesWithRetry(retried)
+
+        publishFromBackend(
+            status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND),
+            status(Language.TEXT, "Text", PluginStateDto.FAILED, ArtifactSourceDto.EMBEDDED),
+            status(Language.PYTHON, "Python", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND),
+        )
+
+        assertThat(languages.row("Secrets").status).isEqualTo("Failed")
+        assertThat(languages.row("Secrets").canRetry).isTrue()
+        assertThat(languages.row("Text").status).isEqualTo("Failed")
+        assertThat(languages.row("Text").canRetry).isFalse()
+        assertThat(languages.row("Python").status).isEqualTo("Disabled")
+        assertThat(languages.row("Python").canRetry).isFalse()
+
+        languages.rightClickRetry("Secrets")
+        languages.clickStatusText("Secrets")
+        assertThat(retried).isEmpty()
+        assertThat(languages.row("Secrets").canRetry).isTrue()
+
+        languages.clickRetry("Secrets")
+        assertThat(retried).containsExactly(Language.SECRETS)
+    }
+
+    @Test
+    fun should_retry_once_on_a_double_click() {
+        val retried = mutableListOf<Language>()
+        val languages = openLanguagesWithRetry(retried)
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
+
+        languages.doubleClickRetry("Secrets")
+
+        assertThat(retried).containsExactly(Language.SECRETS)
+    }
+
+    @Test
+    fun should_hide_retry_right_after_a_click_and_offer_it_again_when_the_analyzer_fails_again() {
+        val retried = mutableListOf<Language>()
+        val languages = openLanguagesWithRetry(retried)
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
+
+        val afterFirstClick = languages.clickRetryTwice("Secrets")
+
+        assertThat(retried).containsExactly(Language.SECRETS)
+        assertThat(afterFirstClick.canRetry).isFalse()
+        assertThat(afterFirstClick.status).isEqualTo("Retrying...")
+        assertThat(languages.cursorType).isEqualTo(Cursor.DEFAULT_CURSOR)
+
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.DOWNLOADING, ArtifactSourceDto.ON_DEMAND))
+        assertThat(languages.row("Secrets").canRetry).isFalse()
+        assertThat(languages.row("Secrets").status).isEqualTo("Installing...")
+
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
+        assertThat(languages.row("Secrets").canRetry).isTrue()
+        languages.waitOutDoubleClickInterval()
+        languages.clickRetry("Secrets")
+        assertThat(retried).containsExactly(Language.SECRETS, Language.SECRETS)
+    }
+
+    @Test
+    fun should_offer_retry_again_when_sending_the_retry_throws() {
+        val languages = openLanguagesWithRetry { throw IllegalStateException("backend down") }
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
+
+        languages.clickRetry("Secrets")
+
+        awaitUntilAsserted { assertThat(languages.row("Secrets").canRetry).isTrue() }
+    }
+
+    @Test
+    fun should_offer_retry_again_when_sending_the_retry_fails_later() {
+        val request = CompletableFuture<Void>()
+        val languages = openLanguagesWithRetry { request }
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
+
+        languages.clickRetry("Secrets")
+        assertThat(languages.row("Secrets").canRetry).isFalse()
+
+        // The backend is not reachable: the request fails on another thread
+        Thread { request.completeExceptionally(IllegalStateException("backend down")) }.start()
+
+        awaitUntilAsserted { assertThat(languages.row("Secrets").canRetry).isTrue() }
+    }
+
+    @Test
+    fun should_show_a_hand_cursor_only_while_hovering_retry() {
+        val languages = openLanguagesWithRetry(mutableListOf())
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
+        assertThat(languages.cursorType).isEqualTo(Cursor.DEFAULT_CURSOR)
+
+        languages.hoverRetry("Secrets")
+        assertThat(languages.cursorType).isEqualTo(Cursor.HAND_CURSOR)
+
+        languages.hoverStatusText("Secrets")
+        assertThat(languages.cursorType).isEqualTo(Cursor.DEFAULT_CURSOR)
+
+        languages.hoverRetry("Secrets")
+        languages.exitTable()
+        assertThat(languages.cursorType).isEqualTo(Cursor.DEFAULT_CURSOR)
+    }
+
+    @Test
+    fun should_hide_retry_when_the_user_unchecks_a_failed_on_demand_language() {
+        val languages = openLanguagesWithRetry(mutableListOf())
+        publishFromBackend(status(Language.SECRETS, "Secrets", PluginStateDto.FAILED, ArtifactSourceDto.ON_DEMAND))
+        assertThat(languages.row("Secrets").canRetry).isTrue()
+
+        languages.setEnabled("Secrets", false)
+
+        assertThat(languages.row("Secrets").canRetry).isFalse()
+        assertThat(languages.row("Secrets").pendingStatus).isEqualTo(PendingLanguageChange.WILL_DISABLE.suffix)
     }
 
     private fun openLoadedSettings(): SonarLintGlobalSettingsPage {
@@ -407,6 +532,33 @@ class EnabledLanguagesLightTests : AbstractSonarLintUILightTests() {
     }
 
     private fun openLanguages(): EnabledLanguagesTabPage = openLoadedSettings().enabledLanguagesTab
+
+    /** The tab on its own, laid out so that its cells have the width they have on screen, with [onRetry] instead of the backend. */
+    private fun openLanguagesWithRetry(retried: MutableList<Language>): EnabledLanguagesTabPage =
+        openLanguagesWithRetry { retried.add(it); CompletableFuture.completedFuture<Void?>(null) }
+
+    private fun openLanguagesWithRetry(onRetry: (Language) -> CompletionStage<*>): EnabledLanguagesTabPage {
+        val panel = readOnEdt {
+            EnabledLanguagesPanel({}, onRetry).also {
+                Disposer.register(testRootDisposable, it)
+                it.load(getGlobalSettings())
+                it.component.setSize(900, 600)
+                layOut(it.component)
+            }
+        }
+        val languages = EnabledLanguagesTabPage(panel.component)
+        awaitUntilAsserted {
+            assertThat(languages.rows.map { it.name }).contains("Secrets", "Text", "Python")
+        }
+        return languages
+    }
+
+    private fun layOut(component: Component) {
+        if (component is Container) {
+            component.doLayout()
+            component.components.forEach(::layOut)
+        }
+    }
 
     private fun whileSettingsDialogIsOpen(check: () -> Unit) {
         val modalDialog = Any()

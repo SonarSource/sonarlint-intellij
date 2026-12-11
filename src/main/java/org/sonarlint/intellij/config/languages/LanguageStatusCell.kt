@@ -36,5 +36,7 @@ internal sealed interface LanguageStatusCell {
         val state: PluginStateDto,
         override val label: String = state.label,
         val pendingChange: PendingLanguageChange? = null,
+        /** Whether the cell offers to download the analyzer again. */
+        val retry: Boolean = false,
     ) : LanguageStatusCell
 }

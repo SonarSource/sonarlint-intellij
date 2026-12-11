@@ -117,7 +117,7 @@ class EnabledLanguagesTableModelTest {
         val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), NONE, EnumSet.of(Language.PYTHON))
         model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.DOWNLOADING, "Python")))
 
-        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DOWNLOADING, "Installing..."))
+        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DOWNLOADING, label = "Installing..."))
     }
 
     @Test
@@ -194,6 +194,97 @@ class EnabledLanguagesTableModelTest {
 
         assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
     }
+
+    @Test
+    fun `only a saved failed on-demand analyzer offers retry`() {
+        val model = EnabledLanguagesTableModel(
+            EnumSet.allOf(Language::class.java),
+            NONE,
+            EnumSet.of(Language.CPP, Language.SECRETS),
+        )
+        model.setStatuses(
+            listOf(
+                failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND),
+                failed(Language.SECRETS, "Secrets", ArtifactSourceDto.EMBEDDED),
+                failed(Language.PYTHON, "Python", ArtifactSourceDto.ON_DEMAND),
+            ),
+        )
+
+        assertThat(status(model, row(model, "C++"))).isEqualTo(LanguageStatusCell.Status(PluginStateDto.FAILED, retry = true))
+        assertThat(status(model, row(model, "Secrets"))).isEqualTo(LanguageStatusCell.Status(PluginStateDto.FAILED))
+        assertThat(status(model, row(model, "Python"))).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
+        assertThat(model.retryableLanguageAt(row(model, "C++"))).isEqualTo(Language.CPP)
+        assertThat(model.retryableLanguageAt(row(model, "Secrets"))).isNull()
+        assertThat(model.retryableLanguageAt(row(model, "Python"))).isNull()
+    }
+
+    @Test
+    fun `a failed on-demand analyzer the user is turning off does not offer retry`() {
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.CPP))
+        model.setStatuses(listOf(failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND)))
+
+        model.setValueAt(false, row(model, "C++"), EnabledLanguagesTableModel.Column.ENABLED.ordinal)
+
+        assertThat(status(model, row(model, "C++")))
+            .isEqualTo(LanguageStatusCell.Status(PluginStateDto.FAILED, pendingChange = PendingLanguageChange.WILL_DISABLE))
+        assertThat(model.retryableLanguageAt(row(model, "C++"))).isNull()
+    }
+
+    @Test
+    fun `a failed analyzer only available with a connection does not offer retry`() {
+        val model = EnabledLanguagesTableModel(NONE, EnumSet.of(Language.CPP), NONE)
+        model.setStatuses(listOf(failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND)))
+
+        assertThat(model.retryableLanguageAt(row(model, "C++"))).isNull()
+    }
+
+    @Test
+    fun `a requested retry hides Retry until the status moves on`() {
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.CPP))
+        model.setStatuses(listOf(PluginStatusDto(Language.CPP, "C++", PluginStateDto.DOWNLOADING, ArtifactSourceDto.ON_DEMAND, null, null, null)))
+
+        assertThat(status(model, row(model, "C++"))).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DOWNLOADING, "Installing..."))
+    }
+
+    @Test
+    fun `Retry is offered again when the retry request could not be sent`() {
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.CPP))
+        model.setStatuses(listOf(failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND)))
+        model.markRetryRequested(row(model, "C++"))
+
+        model.unmarkRetryRequested(Language.CPP)
+
+        assertThat(model.retryableLanguageAt(row(model, "C++"))).isEqualTo(Language.CPP)
+    }
+
+    @Test
+    fun `a snapshot where the language still reads as failed keeps Retry hidden`() {
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.CPP))
+        model.setStatuses(listOf(failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND)))
+        model.markRetryRequested(row(model, "C++"))
+
+        model.setStatuses(
+            listOf(failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND), failed(Language.SECRETS, "Secrets", ArtifactSourceDto.ON_DEMAND)),
+        )
+
+        assertThat(model.retryableLanguageAt(row(model, "C++"))).isNull()
+    }
+
+    @Test
+    fun `Retry is offered again when the status moves on and fails again`() {
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.CPP))
+        model.setStatuses(listOf(failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND)))
+        model.markRetryRequested(row(model, "C++"))
+
+        model.setStatuses(listOf(PluginStatusDto(Language.CPP, "C++", PluginStateDto.DOWNLOADING, ArtifactSourceDto.ON_DEMAND, null, null, null)))
+        assertThat(status(model, row(model, "C++"))).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DOWNLOADING, "Installing..."))
+        model.setStatuses(listOf(failed(Language.CPP, "C++", ArtifactSourceDto.ON_DEMAND)))
+
+        assertThat(model.retryableLanguageAt(row(model, "C++"))).isEqualTo(Language.CPP)
+    }
+
+    private fun failed(language: Language, name: String, source: ArtifactSourceDto) =
+        PluginStatusDto(language, name, PluginStateDto.FAILED, source, null, null, null)
 
     private fun status(model: EnabledLanguagesTableModel, row: Int) =
         model.getValueAt(row, EnabledLanguagesTableModel.Column.STATUS.ordinal)

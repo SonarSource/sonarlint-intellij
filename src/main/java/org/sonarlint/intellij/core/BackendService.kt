@@ -178,6 +178,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.log.SetLogLevelParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.newcode.GetNewCodeDefinitionParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesResponse
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.RetryDownloadParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.SetStandaloneEnabledLanguagesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.progress.CancelTaskParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.remediation.aicodefix.SuggestFixParams
@@ -1365,6 +1366,10 @@ class BackendService : Disposable {
     fun setStandaloneEnabledLanguages(languages: Set<Language>) {
         dispatchConnectionAction { it.pluginService.setStandaloneEnabledLanguages(SetStandaloneEnabledLanguagesParams(languages)) }
     }
+
+    /** @return a future that fails when the request could not be sent to the backend */
+    fun retryStandaloneDownload(language: Language): CompletableFuture<Void> =
+        ensureBackendInitialized().thenAcceptAsync { it.pluginService.retryDownload(RetryDownloadParams(null, language)) }
 
     fun getAiIntegrationState(project: Project?, detectedAgents: List<AiAgent>): CompletableFuture<AiIntegrationSnapshot> {
         val params = GetAiIntegrationStateParams(
