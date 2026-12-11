@@ -29,7 +29,6 @@ import org.sonarlint.intellij.SonarLintPlugin
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.util.GlobalLogOutput
 import org.sonarsource.sonarlint.core.client.utils.ClientLogOutput
-import org.sonarsource.sonarlint.core.commons.api.SonarLanguage
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
 private const val JUPYTER_PLUGIN_ID = "intellij.jupyter"
@@ -62,29 +61,11 @@ object EnabledLanguages {
         Language.KUBERNETES,
         Language.TERRAFORM
     )
-    private val EMBEDDED_PLUGINS_TO_USE_IN_CONNECTED_MODE = listOf(
-        EmbeddedPlugin(Language.HTML, "HTML", "sonar-html-plugin-*.jar"),
-        EmbeddedPlugin(Language.JS, "JavaScript/TypeScript", "sonar-javascript-plugin-*.jar"),
-        EmbeddedPlugin(Language.KOTLIN, "Kotlin", "sonar-kotlin-plugin-*.jar"),
-        EmbeddedPlugin(Language.RUBY, "Ruby", "sonar-ruby-plugin-*.jar"),
-        EmbeddedPlugin(Language.XML, "XML", "sonar-xml-plugin-*.jar"),
-        EmbeddedPlugin(Language.SECRETS, "Secrets detection", "sonar-text-plugin-*.jar"),
-        EmbeddedPlugin(Language.GO, "Go", "sonar-go-plugin-*.jar"),
-        EmbeddedPlugin(SonarLanguage.valueOf(Language.CLOUDFORMATION.name).plugin.key, "IaC", "sonar-iac-plugin-*.jar")
-    )
-
     @JvmStatic
     fun getEmbeddedPluginsForConnectedMode(): Map<String, Path> {
-        val embeddedPlugins = mutableMapOf<String, Path>()
-        EMBEDDED_PLUGINS_TO_USE_IN_CONNECTED_MODE.forEach {
-            findEmbeddedPlugin(getPluginsDir(), it)?.let { pluginPath ->
-                embeddedPlugins[it.pluginKey] = pluginPath
-            }
-        }
-        findEmbeddedPlugin(getPluginsDir(), "sonarlint-omnisharp-plugin-*.jar", "OmniSharp")?.let {
-            embeddedPlugins.put("omnisharp", it)
-        }
-        return embeddedPlugins
+        // Java is standalone-only. OmniSharp is the only other analyzer still shipped in the plugin.
+        return findEmbeddedPlugin(getPluginsDir(), "sonarlint-omnisharp-plugin-*.jar", "OmniSharp")?.let { mapOf("omnisharp" to it) }
+            ?: emptyMap()
     }
 
     @JvmStatic
@@ -145,17 +126,12 @@ object EnabledLanguages {
     @JvmStatic
     @Throws(IOException::class)
     fun findEmbeddedPlugins(): Set<Path> {
-        val plugins = getPluginsUrls(getPluginsDir()).toMutableSet()
-        return plugins
+        return findFilesInDir(getPluginsDir(), "*.jar", "Found plugin: ")
     }
 
     private fun getPluginsDir(): Path {
         val plugin = getService(SonarLintPlugin::class.java)
         return plugin.path.resolve("plugins")
-    }
-
-    private fun findEmbeddedPlugin(pluginsDir: Path, embeddedPlugin: EmbeddedPlugin): Path? {
-        return findEmbeddedPlugin(pluginsDir, embeddedPlugin.jarFilePattern, embeddedPlugin.name)
     }
 
     private fun findEmbeddedPlugin(pluginsDir: Path, jarFilePattern: String, pluginName: String): Path? {
@@ -166,11 +142,6 @@ object EnabledLanguages {
         } catch (e: Exception) {
             throw IllegalStateException(e)
         }
-    }
-
-    @Throws(IOException::class)
-    private fun getPluginsUrls(pluginsDir: Path): Set<Path> {
-        return findFilesInDir(pluginsDir, "*.jar", "Found plugin: ")
     }
 
     @Throws(IOException::class)
@@ -186,10 +157,6 @@ object EnabledLanguages {
             }
         }
         return pluginsPaths
-    }
-
-    private class EmbeddedPlugin(val pluginKey: String, val name: String, val jarFilePattern: String) {
-        constructor(language: Language, name: String, jarFilePattern: String) : this(SonarLanguage.valueOf(language.name).plugin.key, name, jarFilePattern)
     }
 
     /**

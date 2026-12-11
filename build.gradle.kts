@@ -1,17 +1,18 @@
 
 import com.jetbrains.plugin.blockmap.core.BlockMap
+import com.sun.net.httpserver.HttpServer
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.file.Files
-import java.nio.file.Paths
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.Properties
+import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.models.ProductRelease
@@ -80,6 +81,8 @@ configurations {
     }
     register("sloop")
     register("sonarqubeCli")
+    // Analyzers SLOOP downloads on demand, served in tests from a fake binaries.sonarsource.com
+    register("fakeBinaries") { isTransitive = false }
 }
 
 java {
@@ -125,6 +128,10 @@ dependencies {
     testImplementation(testFixtures(project("test-common")))
     testRuntimeOnly(libs.junit.launcher)
     "sqplugins"(libs.bundles.sonar.analyzers)
+    "fakeBinaries"(libs.sonar.iac)
+    "fakeBinaries"(libs.sonar.text)
+    "fakeBinaries"(libs.sonar.kotlin)
+    "fakeBinaries"(libs.sonar.xml)
     "sloop"("org.sonarsource.sonarlint.core:sonarlint-backend-cli:${libs.versions.sonarlint.core.get()}:no-arch@zip")
     "sonarqubeCli"("org.sonarsource.cli:sonarqube-cli:${libs.versions.sonarqube.cli.get()}:$sonarQubeCliPlatform")
 }
@@ -270,63 +277,50 @@ intellijPlatformTesting {
     }
 }
 
-fun setupSandbox(destinationDir: File, pluginName: Property<String>) {
-    val pluginsDir = file("$destinationDir/${pluginName.get()}/plugins")
-
-    copyPlugins(pluginsDir)
-    copySloop(destinationDir, pluginName)
-    unzipEslintBridgeBundle(pluginsDir)
-}
-
-fun copyPlugins(pluginsDir: File) {
-    copy {
-        from(project.configurations["sqplugins"])
-        into(pluginsDir)
+/**
+ * Stands in for binaries.sonarsource.com while the tests run, so SLOOP downloads the analyzers that are not bundled from the
+ * JARs of the fakeBinaries configuration instead of from the internet. SLOOP verifies each download against the signature it
+ * ships, so these are the real analyzer JARs. Any other path answers 404 and the download fails.
+ * It starts when the first task using it runs and stops at the end of the build, even when tests fail.
+ */
+abstract class FakeBinariesServer : BuildService<FakeBinariesServer.Params>, AutoCloseable {
+    interface Params : BuildServiceParameters {
+        /** URL path of an analyzer on binaries.sonarsource.com, to the JAR served there */
+        val files: MapProperty<String, RegularFile>
     }
-}
 
-fun copySloop(destinationDir: File, pluginName: Property<String>) {
-    configurations["sloop"].resolvedConfiguration.resolvedArtifacts.forEach { artifact ->
-        copy {
-            from(zipTree(artifact.file))
-            into(file("$destinationDir/${pluginName.get()}/sloop/"))
-        }
-    }
-}
-
-fun unzipEslintBridgeBundle(pluginsDir: File) {
-    val jarPath = pluginsDir.listFiles()?.find {
-        it.name.startsWith("sonar-javascript-plugin-") && it.name.endsWith(".jar")
-    } ?: throw GradleException("sonar-javascript-plugin-* JAR not found in $pluginsDir")
-
-    ZipFile(jarPath).use { zipFile ->
-        val entry = zipFile.entries().asSequence().find { it.name.matches(Regex("sonarjs-.*\\.tgz")) }
-            ?: throw GradleException("eslint bridge server bundle not found in JAR $jarPath")
-
-        val outputFolderPath = Paths.get("$pluginsDir/eslint-bridge")
-        val outputFilePath = outputFolderPath.resolve(entry.name)
-
-        Files.createDirectories(outputFolderPath)
-
-        zipFile.getInputStream(entry).use { input ->
-            Files.copy(input, outputFilePath)
-        }
-
-        GzipCompressorInputStream(Files.newInputStream(outputFilePath)).use { gzipInput ->
-            TarArchiveInputStream(gzipInput).use { tarInput ->
-                generateSequence { tarInput.nextEntry }
-                    .forEach { tarEntry ->
-                        val outputFile = outputFolderPath.resolve(tarEntry.name).toFile()
-                        if (tarEntry.isDirectory) {
-                            outputFile.mkdirs()
-                        } else {
-                            outputFile.parentFile.mkdirs()
-                            Files.copy(tarInput, outputFile.toPath())
-                        }
-                    }
+    private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        val files = parameters.files.get().mapKeys { "/" + it.key }.mapValues { it.value.asFile.toPath() }
+        createContext("/") { exchange ->
+            exchange.use {
+                val file = files[exchange.requestURI.path]
+                if (exchange.requestMethod != "GET" || file == null) {
+                    exchange.sendResponseHeaders(404, -1)
+                } else {
+                    exchange.sendResponseHeaders(200, Files.size(file))
+                    exchange.responseBody.use { Files.copy(file, it) }
+                }
             }
         }
-        Files.deleteIfExists(outputFilePath)
+        start()
+    }
+
+    val url: String get() = "http://127.0.0.1:${server.address.port}"
+
+    override fun close() = server.stop(0)
+}
+
+fun setupSandbox(destinationDir: File, pluginName: Property<String>) {
+    val pluginDir = file("$destinationDir/${pluginName.get()}")
+
+    // sync, not copy: analyzers that are no longer bundled must not stay behind in a sandbox that already exists
+    sync {
+        from(project.configurations["sqplugins"])
+        into(pluginDir.resolve("plugins"))
+    }
+    sync {
+        configurations["sloop"].resolvedConfiguration.resolvedArtifacts.forEach { from(zipTree(it.file)) }
+        into(pluginDir.resolve("sloop"))
     }
 }
 
@@ -354,8 +348,51 @@ tasks {
         //systemProperty("sonarlint.internal.sonarcloud.url", "https://sonarcloud.io/")
     }
 
+    // The analyzers in the fakeBinaries configuration, by path on binaries.sonarsource.com
+    // (Distribution/<artifact>/<jar>), so the URLs SLOOP builds from its catalog resolve
+    val fakeBinaries = provider {
+        configurations["fakeBinaries"].resolvedConfiguration.resolvedArtifacts.associate { artifact ->
+            "Distribution/${artifact.name}/${artifact.file.name}" to artifact
+        }
+    }
+    val fakeBinariesServer = gradle.sharedServices.registerIfAbsent("fakeBinariesServer", FakeBinariesServer::class) {
+        parameters.files.putAll(fakeBinaries.map { binaries -> binaries.mapValues { (_, artifact) -> layout.projectDirectory.file(artifact.file.absolutePath) } })
+    }
+
+    val checkFakeBinariesVersions = register("checkFakeBinariesVersions") {
+        description = "Checks that the fake binaries server serves the analyzer versions SonarLint Core downloads"
+        val coreJarName = "sonarlint-core-${libs.versions.sonarlint.core.get()}.jar"
+        val coreJar = project.configurations.runtimeClasspath.map { classpath -> classpath.files.single { it.name == coreJarName } }
+        // SonarLint Core lists the analyzer versions by plugin key, e.g. text.plugin.version for sonar-text-plugin
+        val servedVersions = fakeBinaries.map { binaries ->
+            binaries.values.associate { it.name.removePrefix("sonar-").removeSuffix("-plugin") to it.moduleVersion.id.version }
+        }
+        inputs.files(coreJar)
+        inputs.property("servedVersions", servedVersions)
+        doLast {
+            val catalog = Properties()
+            ZipFile(coreJar.get()).use { jar ->
+                val entry = jar.getEntry("ondemand/plugins.properties")
+                    ?: throw GradleException("No analyzer catalog (ondemand/plugins.properties) in ${coreJar.get()}")
+                jar.getInputStream(entry).use { catalog.load(it) }
+            }
+            val mismatches = servedVersions.get().filter { (key, served) -> catalog.getProperty("$key.plugin.version") != served }
+                .mapValues { (key, served) -> "served $served, SonarLint Core expects ${catalog.getProperty("$key.plugin.version")}" }
+            if (mismatches.isNotEmpty()) {
+                throw GradleException("Update the fake binaries versions in gradle/libs.versions.toml to match SonarLint Core: $mismatches")
+            }
+        }
+    }
+
     test {
         useJUnitPlatform()
+        // SLOOP downloads the analyzers that are not bundled. Point it at a local server instead of binaries.sonarsource.com:
+        // the server serves the fakeBinaries analyzers, and any other analyzer fails to download.
+        dependsOn(checkFakeBinariesVersions)
+        inputs.files(configurations["fakeBinaries"])
+        usesService(fakeBinariesServer)
+        // The backend reads its extra JVM options from SONARLINT_JVM_OPTS and splits them on spaces
+        val sloopJvmOptions = listOfNotNull(System.getenv("SONARLINT_JVM_OPTS")?.takeIf { it.isNotBlank() }).toMutableList()
         javaLauncher.set(
             project.the<JavaToolchainService>().launcherFor {
                 languageVersion.set(JavaLanguageVersion.of(21))
@@ -385,8 +422,7 @@ tasks {
                 environment("LOCALAPPDATA", sloopUserHome.resolve("AppData/Local").absolutePath)
             }
             val searchPath = if (windows) agentBinDirectory.absolutePath else ""
-            environment("SONARLINT_JVM_OPTS", listOfNotNull(System.getenv("SONARLINT_JVM_OPTS")?.takeIf { it.isNotBlank() },
-                "-Duser.home=${sloopUserHome.absolutePath}", "-Dsonarlint.internal.ai.searchPath=$searchPath").joinToString(" "))
+            sloopJvmOptions += listOf("-Duser.home=${sloopUserHome.absolutePath}", "-Dsonarlint.internal.ai.searchPath=$searchPath")
             // The real SonarQube CLI and `sonar integrate` work in the same user home as the backend, and keep their state and
             // token there instead of in the machine's keychain. Java keeps the IDE's own user.home. The CLI's home is HOME,
             // or USERPROFILE on Windows.
@@ -419,6 +455,10 @@ tasks {
                     }
                 }
             }
+        }
+        doFirst {
+            // The server picks its port when it starts, so the URL is only known once the tests run
+            environment("SONARLINT_JVM_OPTS", (sloopJvmOptions + "-Dsonarlint.ondemand.url=${fakeBinariesServer.get().url}").joinToString(" "))
         }
     }
 

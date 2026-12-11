@@ -4,18 +4,13 @@ sonarlint-core = "12.6.0.88628"
 sonarqube-cli = "1.11.0.16877"
 
 sonar-java = "9.0.0.60184"
-sonar-java-symbolic = "8.16.4.1912"
-sonar-javascript = "14.6.0.46571"
-sonar-php = "4.3.0.27406"
-sonar-python = "5.34.0.50317"
-sonar-kotlin = "3.14.0.11245"
-sonar-ruby = "1.25.0.2597"
-sonar-go = "1.49.0.9582"
-sonar-html = "3.28.0.8018"
-sonar-xml = "2.20.0.18555"
 sonar-omnisharp = "1.51.0.102263"
+# Not bundled: served to SLOOP by the fake binaries server in tests. They must match the plugin versions of the SonarLint Core
+# build (ondemand/plugins.properties in sonarlint-core), which the checkFakeBinariesVersions task verifies.
+sonar-iac = "2.28.0.24820"
 sonar-text = "2.56.0.14025"
-sonar-iac = "2.29.0.25133"
+sonar-kotlin = "3.14.0.11245"
+sonar-xml = "2.20.0.18555"
 
 sonarqube = "7.6.0.18749"
 orchestrator = "6.4.4.4797"
@@ -48,17 +43,11 @@ sonarlint-rpc-java-client = { module = "org.sonarsource.sonarlint.core:sonarlint
 sonarlint-rpc-impl = { module = "org.sonarsource.sonarlint.core:sonarlint-rpc-impl", version.ref = "sonarlint-core" }
 
 sonar-java = { module = "org.sonarsource.java:sonar-java-plugin", version.ref = "sonar-java" }
-sonar-javascript = { module = "org.sonarsource.javascript:sonar-javascript-plugin", version.ref = "sonar-javascript" }
-sonar-php = { module = "org.sonarsource.php:sonar-php-plugin", version.ref = "sonar-php" }
-sonar-python = { module = "org.sonarsource.python:sonar-python-plugin", version.ref = "sonar-python" }
-sonar-kotlin = { module = "org.sonarsource.kotlin:sonar-kotlin-plugin", version.ref = "sonar-kotlin" }
-sonar-ruby = { module = "org.sonarsource.slang:sonar-ruby-plugin", version.ref = "sonar-ruby" }
-sonar-html = { module = "org.sonarsource.html:sonar-html-plugin", version.ref = "sonar-html" }
-sonar-xml = { module = "org.sonarsource.xml:sonar-xml-plugin", version.ref = "sonar-xml" }
 sonar-omnisharp = { module = "org.sonarsource.sonarlint.omnisharp:sonarlint-omnisharp-plugin", version.ref = "sonar-omnisharp" }
-sonar-text = { module = "org.sonarsource.text:sonar-text-plugin", version.ref = "sonar-text" }
-sonar-go = { module = "org.sonarsource.go:sonar-go-plugin", version.ref = "sonar-go" }
 sonar-iac = { module = "org.sonarsource.iac:sonar-iac-plugin", version.ref = "sonar-iac" }
+sonar-text = { module = "org.sonarsource.text:sonar-text-plugin", version.ref = "sonar-text" }
+sonar-kotlin = { module = "org.sonarsource.kotlin:sonar-kotlin-plugin", version.ref = "sonar-kotlin" }
+sonar-xml = { module = "org.sonarsource.xml:sonar-xml-plugin", version.ref = "sonar-xml" }
 
 commons-langs3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons-lang3" }
 commons-text = { module = "org.apache.commons:commons-text", version.ref = "commons-text" }
@@ -80,7 +69,7 @@ its-remote-robot = { module = "com.intellij.remoterobot:remote-robot", version.r
 its-remote-fixtures = { module = "com.intellij.remoterobot:remote-fixtures", version.ref = "its-remote" }
 
 [bundles]
-sonar-analyzers = ["sonar-java", "sonar-javascript", "sonar-php", "sonar-python", "sonar-kotlin", "sonar-ruby", "sonar-html", "sonar-xml", "sonar-omnisharp", "sonar-text", "sonar-go", "sonar-iac"]
+sonar-analyzers = ["sonar-java", "sonar-omnisharp"]
 its-remote = ["its-remote-robot", "its-remote-fixtures"]
 
 [plugins]

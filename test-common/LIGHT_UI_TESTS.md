@@ -35,7 +35,7 @@ Light UI tests interact with the product through **page objects** (e.g. `SonarLi
 Example assertion (see `FindingsTabAnalysisLightTests`):
 
 ```kotlin
-val file = openFileFromTestData("src/file.xml")
+val file = openGeneratedFile("src/Empty.java", "public class Empty {\n}\n")
 awaitUntilAsserted {
     assertThat(trafficLightPageFor(file).issueCountLabelText).isNull()
     assertThat(mainToolWindow.findings.toolbar.analyzeCurrentFileButton.isEnabled).isTrue()

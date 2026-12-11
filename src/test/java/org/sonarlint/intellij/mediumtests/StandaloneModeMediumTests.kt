@@ -58,79 +58,8 @@ class StandaloneModeMediumTests : AbstractSonarLintLightTests() {
         assertThat(issues.map { it.getRuleKey() }).contains("java:S106")
     }
 
-    @Test
-    fun should_analyze_xml_file() {
-        val issues = analyzeFile("src/file.xml", Language.XML)
-        assertThat(issues.map { it.getRuleKey() }).contains("xml:S1778")
-    }
-
-    @Test
-    fun should_analyze_css_file() {
-        val issues = analyzeFile("src/style.css", Language.CSS)
-        assertThat(issues.map { it.getRuleKey() }).contains("css:S4647")
-    }
-
-    @Test
-    fun should_analyze_dockerfile() {
-        val issues = analyzeFile("src/Dockerfile", Language.DOCKER)
-        assertThat(issues.map { it.getRuleKey() }).contains("docker:S6476")
-    }
-
-    @Test
-    fun should_analyze_python_file() {
-        val issues = analyzeFile("src/file.py", Language.PYTHON)
-        assertThat(issues.map { it.getRuleKey() }).contains("python:S3516")
-    }
-
-    @Test
-    fun should_analyze_cloudformation_file() {
-        val issues = analyzeFile("src/CloudFormation.yaml", Language.CLOUDFORMATION, Language.YAML)
-        assertThat(issues.map { it.getRuleKey() })
-            .satisfiesAnyOf(
-                { assertThat(it).contains("cloudformation:S6295") },
-                { assertThat(it).contains("yaml:S1135") }
-            )
-    }
-
-    @Test
-    fun should_analyze_kubernetes_file() {
-        // The sample is a CloudFormation template named k8s.yaml, and the expected rule is a CloudFormation rule.
-        val issues = analyzeFile("src/k8s.yaml", Language.CLOUDFORMATION, Language.KUBERNETES)
-        assertThat(issues.map { it.getRuleKey() }).contains("cloudformation:S4423")
-    }
-
-    @Test
-    fun should_analyze_terraform_file() {
-        val issues = analyzeFile("src/Terraform.tf", Language.TERRAFORM)
-        assertThat(issues.map { it.getRuleKey() }).contains("terraform:S4423")
-    }
-
-    @Test
-    fun should_analyze_html_file() {
-        val issues = analyzeFile("src/file.html", Language.HTML)
-        assertThat(issues.map { it.getRuleKey() }).contains("Web:UnsupportedTagsInHtml5Check")
-    }
-
-    @Test
-    fun should_analyze_kotlin_file() {
-        val issues = analyzeFile("src/file.kt", Language.KOTLIN)
-        assertThat(issues.map { it.getRuleKey() }).contains("kotlin:S1481")
-    }
-
-    @Test
-    fun should_analyze_php_file() {
-        val issues = analyzeFile("src/file.php", Language.PHP)
-        assertThat(issues.map { it.getRuleKey() }).contains("php:S1780")
-    }
-
-    @Test
-    fun should_analyze_ruby_file() {
-        val issues = analyzeFile("src/file.rb", Language.RUBY)
-        assertThat(issues.map { it.getRuleKey() }).contains("ruby:S1481")
-    }
-
-    private fun analyzeFile(relativePath: String, vararg languages: Language): Collection<LiveIssue> {
-        enableLanguagesForAnalysis(languages.toSet())
+    private fun analyzeFile(relativePath: String, language: Language): Collection<LiveIssue> {
+        enableLanguagesForAnalysis(setOf(language))
         val file = createRealFile(relativePath)
         val resultRef = AtomicReference<AnalysisResult>()
         val errorRef = AtomicReference<Throwable>()

@@ -40,7 +40,7 @@ class StandaloneIdeaLightTests : AbstractSonarLintUILightTests() {
     @BeforeEach
     fun waitForReady() {
         waitUntilAnalysisReady()
-        enableLanguagesForAnalysis(setOf(Language.JAVA, Language.KUBERNETES))
+        enableLanguagesForAnalysis(setOf(Language.JAVA))
     }
 
     @AfterEach
@@ -116,6 +116,8 @@ class StandaloneIdeaLightTests : AbstractSonarLintUILightTests() {
 
     @Test
     fun should_analyze_ansible() {
+        // The IaC analyzer is no longer bundled: SLOOP downloads it, here from the fake binaries server.
+        enableLanguagesForAnalysis(setOf(Language.KUBERNETES))
         // Same finding as UI IT (`DuplicatedEnvsChart` / automount). Helm does not resolve in light tests;
         // use plain Kubernetes YAML materialized on disk (as IT would after template rendering).
         val yaml = openGeneratedFile(
