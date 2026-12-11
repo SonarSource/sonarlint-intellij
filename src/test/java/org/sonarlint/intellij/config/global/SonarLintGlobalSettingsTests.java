@@ -19,9 +19,11 @@
  */
 package org.sonarlint.intellij.config.global;
 
+import com.intellij.util.xmlb.XmlSerializer;
 import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
+import org.jdom.Element;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +31,7 @@ import static org.assertj.core.api.Assertions.entry;
 
 class SonarLintGlobalSettingsTests {
 
-  private static final int EXPECTED_NON_STATIC_FIELD_COUNT = 14;
+  private static final int EXPECTED_NON_STATIC_FIELD_COUNT = 15;
   private static final String RULE = "rule";
   private static final String RULE1 = "rule1";
   private static final String PARAM = "param";
@@ -51,6 +53,74 @@ class SonarLintGlobalSettingsTests {
 
     settings.setNodejsPath("path/to/node");
     assertThat(settings.getNodejsPath()).isEqualTo("path/to/node");
+  }
+
+  @Test
+  void should_persist_the_enabled_language_names() {
+    var settings = new SonarLintGlobalSettings();
+    settings.setEnabledLanguageNames(List.of("JAVA", "PYTHON"));
+
+    var loaded = saveAndReload(settings);
+
+    assertThat(loaded.getEnabledLanguageNames()).containsExactly("JAVA", "PYTHON");
+  }
+
+  @Test
+  void should_persist_an_empty_language_selection() {
+    var settings = new SonarLintGlobalSettings();
+    settings.setEnabledLanguageNames(List.of());
+
+    var loaded = saveAndReload(settings);
+
+    assertThat(loaded.getEnabledLanguageNames()).isEmpty();
+  }
+
+  @Test
+  void should_load_no_language_selection_when_the_user_never_chose() {
+    var loaded = saveAndReload(new SonarLintGlobalSettings());
+
+    assertThat(loaded.getEnabledLanguageNames()).isNull();
+  }
+
+  @Test
+  void should_load_no_language_selection_from_settings_saved_without_one() {
+    var element = XmlSerializer.serialize(new SonarLintGlobalSettings());
+    element.removeChildren("option");
+
+    var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
+
+    assertThat(loaded.getEnabledLanguageNames()).isNull();
+  }
+
+  @Test
+  void should_keep_a_saved_language_name_that_no_longer_exists() {
+    var element = XmlSerializer.serialize(new SonarLintGlobalSettings());
+    var names = new Element("option").setAttribute("name", "enabledLanguageNames")
+      .addContent(new Element("list")
+        .addContent(new Element("option").setAttribute("value", "JAVA"))
+        .addContent(new Element("option").setAttribute("value", "REMOVED_LANGUAGE")));
+    element.removeChildren("option");
+    element.addContent(names);
+
+    var loaded = XmlSerializer.deserialize(element, SonarLintGlobalSettings.class);
+
+    assertThat(loaded.getEnabledLanguageNames()).containsExactly("JAVA", "REMOVED_LANGUAGE");
+  }
+
+  @Test
+  void should_copy_a_language_selection_never_chosen() {
+    var copy = new SonarLintGlobalSettings(new SonarLintGlobalSettings());
+
+    assertThat(copy.getEnabledLanguageNames()).isNull();
+  }
+
+  private static SonarLintGlobalSettings saveAndReload(SonarLintGlobalSettings settings) {
+    var store = new SonarLintGlobalSettingsStore();
+    store.loadState(settings);
+    var element = XmlSerializer.serialize(store.getState());
+    var reloadedStore = new SonarLintGlobalSettingsStore();
+    reloadedStore.loadState(XmlSerializer.deserialize(element, SonarLintGlobalSettings.class));
+    return reloadedStore.getState();
   }
 
   @Test
@@ -163,6 +233,7 @@ class SonarLintGlobalSettingsTests {
     original.setFileExclusions(List.of("**/test/**"));
     original.setRules(List.of());
     original.setDefaultSortMode("SEVERITY");
+    original.setEnabledLanguageNames(List.of("JAVA", "PYTHON"));
 
     var copy = new SonarLintGlobalSettings(original);
 
@@ -178,6 +249,7 @@ class SonarLintGlobalSettingsTests {
     assertThat(copy.getRulesByKey()).isEqualTo(original.getRulesByKey());
     assertThat(copy.getDefaultSortMode()).isEqualTo(original.getDefaultSortMode());
     assertThat(copy.getDefaultFindingsScope()).isEqualTo(original.getDefaultFindingsScope());
+    assertThat(copy.getEnabledLanguageNames()).isEqualTo(original.getEnabledLanguageNames());
   }
 
   @Test

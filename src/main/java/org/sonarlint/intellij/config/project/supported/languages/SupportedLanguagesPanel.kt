@@ -50,6 +50,7 @@ import org.sonarlint.intellij.messages.PluginStatusChangeListener
 import org.sonarlint.intellij.telemetry.SonarLintTelemetry
 import org.sonarlint.intellij.ui.UiUtils.Companion.runOnUiThread
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 
 private val BACKGROUND_COLOR = JBColor(Color(49, 52, 56), Color(49, 52, 56))
 private val BORDER_COLOR = JBColor(Color(69, 73, 78), Color(69, 73, 78))
@@ -205,7 +206,7 @@ class SupportedLanguagesPanel(
             }
     }
 
-    override fun pluginStatusesChanged() {
+    override fun pluginStatusesChanged(configScopeId: String?, pluginStatuses: List<PluginStatusDto>) {
         fetchAndRefreshStatuses()
     }
 

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIf
 import org.sonarlint.intellij.its.BaseUiTest
 import org.sonarlint.intellij.its.tests.domain.CurrentFileTabTests.Companion.verifyCurrentFileTabContainsMessages
+import org.sonarlint.intellij.its.utils.LanguageUtils.enableLanguages
 import org.sonarlint.intellij.its.utils.OpeningUtils.openExistingProject
 import org.sonarlint.intellij.its.utils.OpeningUtils.openFile
 
@@ -34,6 +35,7 @@ class IdeaUltimateTests : BaseUiTest() {
 
     @Test
     fun should_analyze_iac() = uiTest {
+        enableLanguages("YAML", "CLOUDFORMATION", "DOCKER", "KUBERNETES", "TERRAFORM")
         openExistingProject("sample-iac")
 
         openFile("file.yaml")
@@ -75,6 +77,7 @@ class IdeaUltimateTests : BaseUiTest() {
 
     @Test
     fun should_analyze_xml() = uiTest {
+        enableLanguages("XML")
         openExistingProject("sample-xml")
 
         openFile("file.xml")
@@ -87,6 +90,7 @@ class IdeaUltimateTests : BaseUiTest() {
     @EnabledIf("isWebStorm")
     @Test
     fun should_analyze_js_ts_css_html() = uiTest {
+        enableLanguages("JS", "TS", "CSS", "HTML")
         openExistingProject("sample-js-ts-css-html")
 
         openFile("file.js")

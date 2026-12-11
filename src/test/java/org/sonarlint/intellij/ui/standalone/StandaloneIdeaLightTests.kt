@@ -26,6 +26,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.sonarlint.intellij.AbstractSonarLintUILightTests
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 import org.sonarlint.intellij.OpenWelcomePageOnceOneProjectOpened
 import org.sonarlint.intellij.config.Settings.getGlobalSettings
 import org.junit.jupiter.api.AfterEach
@@ -39,6 +40,7 @@ class StandaloneIdeaLightTests : AbstractSonarLintUILightTests() {
     @BeforeEach
     fun waitForReady() {
         waitUntilAnalysisReady()
+        enableLanguagesForAnalysis(setOf(Language.JAVA, Language.KUBERNETES))
     }
 
     @AfterEach

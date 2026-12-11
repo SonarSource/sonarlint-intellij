@@ -36,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import org.sonarlint.intellij.common.util.SonarLintUtils;
 
 import static org.sonarlint.intellij.common.util.SonarLintUtils.equalsIgnoringTrailingSlash;
@@ -64,6 +65,14 @@ public final class SonarLintGlobalSettings {
   private boolean secretsNeverBeenAnalysed = true;
   private boolean neverDownloadCFamilyAnalyzer = false;
 
+  /**
+   * Names of the languages the user chose for standalone mode, or {@code null} when the user never chose. Kept as plain
+   * names so that a language removed from the protocol does not break loading. See
+   * {@link org.sonarlint.intellij.core.LanguageEnablement} for how the selection is read and written.
+   */
+  @Nullable
+  private List<String> enabledLanguageNames;
+
   public SonarLintGlobalSettings() {}
 
   public SonarLintGlobalSettings(SonarLintGlobalSettings original) {
@@ -77,6 +86,7 @@ public final class SonarLintGlobalSettings {
     this.secretsNeverBeenAnalysed = original.secretsNeverBeenAnalysed;
     this.taintVulnerabilitiesTabDisclaimerDismissed = original.taintVulnerabilitiesTabDisclaimerDismissed;
     this.neverDownloadCFamilyAnalyzer = original.neverDownloadCFamilyAnalyzer;
+    this.enabledLanguageNames = original.enabledLanguageNames;
 
     this.servers = new LinkedList<>(original.servers);
     this.fileExclusions = new LinkedList<>(original.fileExclusions);
@@ -261,6 +271,15 @@ public final class SonarLintGlobalSettings {
 
   public void setNeverDownloadCFamilyAnalyzer(boolean neverDownloadCFamilyAnalyzer) {
     this.neverDownloadCFamilyAnalyzer = neverDownloadCFamilyAnalyzer;
+  }
+
+  @Nullable
+  public List<String> getEnabledLanguageNames() {
+    return enabledLanguageNames;
+  }
+
+  public void setEnabledLanguageNames(@Nullable List<String> enabledLanguageNames) {
+    this.enabledLanguageNames = enabledLanguageNames == null ? null : List.copyOf(enabledLanguageNames);
   }
 
   public static class Rule {

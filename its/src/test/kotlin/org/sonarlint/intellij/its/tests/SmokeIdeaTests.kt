@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIf
 import org.sonarlint.intellij.its.BaseUiTest
 import org.sonarlint.intellij.its.tests.domain.CurrentFileTabTests.Companion.verifyCurrentFileTabContainsMessages
+import org.sonarlint.intellij.its.utils.LanguageUtils.waitForLanguages
 import org.sonarlint.intellij.its.utils.OpeningUtils.openExistingProject
 import org.sonarlint.intellij.its.utils.OpeningUtils.openFile
 
@@ -33,6 +34,8 @@ class SmokeIdeaTests : BaseUiTest() {
 
     @Test
     fun should_find_issue_in_java_file() = uiTest {
+        // Java is enabled by default in IntelliJ IDEA, but its analyzer must be loaded before the test opens a Java file
+        waitForLanguages("JAVA")
         openExistingProject("sli-java-issues")
         openFile("src/main/java/foo/Foo.java", "Foo.java")
         verifyCurrentFileTabContainsMessages(

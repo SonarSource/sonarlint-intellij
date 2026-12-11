@@ -27,6 +27,7 @@ import org.sonarlint.intellij.its.fixtures.idea
 import org.sonarlint.intellij.its.tests.domain.CurrentFileTabTests.Companion.analyzeCurrentFileFromToolWindow
 import org.sonarlint.intellij.its.tests.domain.CurrentFileTabTests.Companion.verifyCurrentFileTabContainsMessages
 import org.sonarlint.intellij.its.utils.CLionUtils.loadCMakeProject
+import org.sonarlint.intellij.its.utils.LanguageUtils.enableLanguages
 import org.sonarlint.intellij.its.utils.OpeningUtils.openExistingProject
 import org.sonarlint.intellij.its.utils.OpeningUtils.openFile
 
@@ -60,6 +61,7 @@ class CLionTests : BaseUiTest() {
 
     @Test
     fun should_analyze_python() = uiTest {
+        enableLanguages("PYTHON")
         openExistingProject("sample-python")
 
         openFile("file.py")

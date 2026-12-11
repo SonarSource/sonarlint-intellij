@@ -38,6 +38,10 @@ private const val JAVA_MODULE_ID = "com.intellij.modules.java"
 private const val GO_PLUGIN_ID = "org.jetbrains.plugins.go"
 private const val CLION_MODULE_ID = "com.intellij.modules.clion"
 private const val RIDER_MODULE_ID = "com.intellij.modules.rider"
+private const val PHP_PLUGIN_ID = "com.jetbrains.php"
+private const val PYTHON_MODULE_ID = "com.intellij.modules.python"
+private const val JAVASCRIPT_MODULE_ID = "com.intellij.modules.javascript"
+private const val RUBY_MODULE_ID = "com.intellij.modules.ruby"
 
 object EnabledLanguages {
     private val ENABLED_LANGUAGES_IN_STANDALONE_MODE_IN_IDEA: Set<Language> = EnumSet.of(
@@ -50,6 +54,7 @@ object EnabledLanguages {
         Language.PYTHON,
         Language.RUBY,
         Language.SECRETS,
+        Language.TEXT,
         Language.TS,
         Language.YAML,
         Language.CLOUDFORMATION,
@@ -83,38 +88,40 @@ object EnabledLanguages {
     }
 
     @JvmStatic
-    val enabledLanguagesInStandaloneMode: Set<Language>
-        get() {
-            return when {
-                isClionEnabled() -> {
-                    EnumSet.of(Language.C, Language.CPP, Language.SECRETS, Language.PYTHON)
-                }
+    val supportedLanguagesInStandaloneMode: Set<Language>
+        get() = supportedLanguagesInStandaloneMode(::isIdeModuleEnabled)
 
-                isIdeModuleEnabled(RIDER_MODULE_ID) -> {
-                    EnumSet.of(Language.CS, Language.SECRETS, Language.HTML, Language.CSS, Language.JS, Language.TS)
-                }
+    private fun supportedLanguagesInStandaloneMode(isModuleEnabled: (String) -> Boolean): Set<Language> {
+        return when {
+            isModuleEnabled(CLION_MODULE_ID) -> {
+                EnumSet.of(Language.C, Language.CPP, Language.SECRETS, Language.TEXT, Language.PYTHON)
+            }
 
-                else -> {
-                    // all other IDEs
-                    val enabledLanguages = EnumSet.copyOf(ENABLED_LANGUAGES_IN_STANDALONE_MODE_IN_IDEA)
-                    if (isIdeModuleEnabled(JAVA_MODULE_ID)) {
-                        enabledLanguages.add(Language.JAVA)
-                    }
-                    if (isIdeModuleEnabled(GO_PLUGIN_ID)) {
-                        enabledLanguages.add(Language.GO)
-                    }
-                    if (isIdeModuleEnabled(JUPYTER_PLUGIN_ID)) {
-                        enabledLanguages.add(Language.IPYTHON)
-                    }
-                    enabledLanguages
+            isModuleEnabled(RIDER_MODULE_ID) -> {
+                EnumSet.of(Language.CS, Language.SECRETS, Language.TEXT, Language.HTML, Language.CSS, Language.JS, Language.TS)
+            }
+
+            else -> {
+                // all other IDEs
+                val enabledLanguages = EnumSet.copyOf(ENABLED_LANGUAGES_IN_STANDALONE_MODE_IN_IDEA)
+                if (isModuleEnabled(JAVA_MODULE_ID)) {
+                    enabledLanguages.add(Language.JAVA)
                 }
+                if (isModuleEnabled(GO_PLUGIN_ID)) {
+                    enabledLanguages.add(Language.GO)
+                }
+                if (isModuleEnabled(JUPYTER_PLUGIN_ID)) {
+                    enabledLanguages.add(Language.IPYTHON)
+                }
+                enabledLanguages
             }
         }
+    }
 
     @JvmStatic
     val extraEnabledLanguagesInConnectedMode: Set<Language>
         get() {
-            val extraEnabledLanguages = EnumSet.of(Language.ANSIBLE, Language.TEXT, Language.GITHUBACTIONS, Language.SHELL, Language.AZUREPIPELINES)
+            val extraEnabledLanguages = EnumSet.of(Language.ANSIBLE, Language.GITHUBACTIONS, Language.SHELL, Language.AZUREPIPELINES)
 
             return when {
                 isIdeModuleEnabled(RIDER_MODULE_ID) -> {
@@ -183,6 +190,47 @@ object EnabledLanguages {
 
     private class EmbeddedPlugin(val pluginKey: String, val name: String, val jarFilePattern: String) {
         constructor(language: Language, name: String, jarFilePattern: String) : this(SonarLanguage.valueOf(language.name).plugin.key, name, jarFilePattern)
+    }
+
+    /**
+     * Languages enabled when the user has never chosen. The user can turn these off later.
+     *
+     * Only the analyzers of these languages are downloaded, so the defaults stay small on purpose: Secrets and Text,
+     * plus the languages of the IDE itself. All other languages (for example XML, CSS, YAML, Docker, CloudFormation,
+     * Kubernetes or Terraform, and Kotlin outside IntelliJ IDEA) stay off until the user enables them. This also applies
+     * to existing installs that never customized the selection, even though earlier versions analyzed every supported
+     * language: they move to these defaults on upgrade, by design.
+     */
+    @JvmStatic
+    fun defaultEnabledLanguages(): Set<Language> = defaultEnabledLanguages(::isIdeModuleEnabled)
+
+    /**
+     * @param isModuleEnabled tells whether the IDE module or plugin with the given ID is enabled
+     */
+    internal fun defaultEnabledLanguages(isModuleEnabled: (String) -> Boolean): Set<Language> {
+        val defaults = EnumSet.of(Language.SECRETS, Language.TEXT)
+        defaults.addAll(languagesOfTheIde(isModuleEnabled))
+        return defaults
+    }
+
+    /**
+     * Secrets and Text are included everywhere. On top of them, an IDE gets the languages of the one module that makes it,
+     * the first matching in this order, because IDEs bundle the modules of other languages: CLion brings Python, and
+     * Rider, PhpStorm, PyCharm, RubyMine and GoLand bring JavaScript. IntelliJ IDEA (the Java module) adds exactly Java and
+     * Kotlin, even when plugins bring the modules of other languages (e.g. JavaScript, Python or PHP in Ultimate). Then
+     * C and C++ in CLion, C# in Rider, PHP in PhpStorm, Python in PyCharm, Ruby in RubyMine, Go in GoLand and, checked
+     * last because so many IDEs bundle it, JavaScript, TypeScript and HTML in WebStorm.
+     */
+    private fun languagesOfTheIde(isModuleEnabled: (String) -> Boolean): Set<Language> = when {
+        isModuleEnabled(JAVA_MODULE_ID) -> EnumSet.of(Language.JAVA, Language.KOTLIN)
+        isModuleEnabled(CLION_MODULE_ID) -> EnumSet.of(Language.C, Language.CPP)
+        isModuleEnabled(RIDER_MODULE_ID) -> EnumSet.of(Language.CS)
+        isModuleEnabled(PHP_PLUGIN_ID) -> EnumSet.of(Language.PHP)
+        isModuleEnabled(PYTHON_MODULE_ID) -> EnumSet.of(Language.PYTHON)
+        isModuleEnabled(RUBY_MODULE_ID) -> EnumSet.of(Language.RUBY)
+        isModuleEnabled(GO_PLUGIN_ID) -> EnumSet.of(Language.GO)
+        isModuleEnabled(JAVASCRIPT_MODULE_ID) -> EnumSet.of(Language.JS, Language.TS, Language.HTML)
+        else -> emptySet()
     }
 
     @JvmStatic

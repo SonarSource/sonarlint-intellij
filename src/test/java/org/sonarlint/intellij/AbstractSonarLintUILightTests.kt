@@ -28,14 +28,12 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.markup.InspectionWidgetActionProvider
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.TextEditor
-import com.intellij.openapi.module.Module
 import com.intellij.openapi.vfs.VirtualFile
 import java.util.concurrent.TimeUnit
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.sonarlint.intellij.analysis.AnalysisReadinessCache
 import org.sonarlint.intellij.analysis.AnalysisSubmitter
 import org.sonarlint.intellij.actions.SonarAnalyzeFilesAction
 import org.sonarlint.intellij.editor.SonarLintEditorWidgetActionProvider
@@ -159,14 +157,6 @@ abstract class AbstractSonarLintUILightTests : AbstractSonarLintLightTests() {
             assertThat(mainToolWindow.findings.toolbar.analyzeCurrentFileButton.isEnabled).isTrue()
         }
         mainToolWindow.findings.toolbar.analyzeCurrentFileButton.click()
-    }
-
-    protected fun waitUntilAnalysisReady(timeoutSeconds: Long = 30, module: Module = this.module) {
-        Awaitility.await().atMost(timeoutSeconds, TimeUnit.SECONDS).untilAsserted {
-            val readiness = getService(project, AnalysisReadinessCache::class.java)
-            assertThat(readiness.isModuleReady(module)).isTrue()
-            assertThat(readiness.isProjectReady).isTrue()
-        }
     }
 
     /** Runs **Analyze with SonarQube for IDE** on [files] and opens a **Report** tab (editor context menu place). */

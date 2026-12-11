@@ -19,8 +19,10 @@
  */
 package org.sonarlint.intellij
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.guessModuleDir
 import com.intellij.openapi.project.guessProjectDir
+import com.intellij.openapi.vfs.LocalFileSystem
 import java.nio.file.Paths
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
@@ -330,16 +333,31 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
-    fun should_publish_plugin_status_change_event() {
-        var notificationReceived = false
-        val connection = project.messageBus.connect(testRootDisposable)
-        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener {
-            notificationReceived = true
+    fun should_publish_a_project_plugin_status_once_with_its_scope() {
+        var notifications = 0
+        val connection = ApplicationManager.getApplication().messageBus.connect(testRootDisposable)
+        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { scopeId, _ ->
+            assertThat(scopeId).isEqualTo(projectBackendId)
+            notifications++
         })
 
         client.didChangePluginStatuses(projectBackendId, emptyList())
 
-        assertThat(notificationReceived).isTrue()
+        assertThat(notifications).isEqualTo(1)
+    }
+
+    @Test
+    fun should_publish_a_standalone_plugin_status_once_for_the_settings_dialog() {
+        var notifications = 0
+        val connection = ApplicationManager.getApplication().messageBus.connect(testRootDisposable)
+        connection.subscribe(PLUGIN_STATUS_CHANGE_TOPIC, PluginStatusChangeListener { scopeId, _ ->
+            assertThat(scopeId).isNull()
+            notifications++
+        })
+
+        client.didChangePluginStatuses(null, emptyList())
+
+        assertThat(notifications).isEqualTo(1)
     }
 
     @Test
@@ -407,19 +425,43 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
-    fun should_find_project_basedir() {
-        val expectedBaseDir = Paths.get(project.guessProjectDir()!!.path)
-        val baseDir = client.getBaseDir(projectBackendId)
+    fun should_find_project_basedir_on_disk_when_the_ide_directory_is_not() {
+        assertThat(Paths.get(project.guessProjectDir()!!.path)).doesNotExist()
 
-        assertThat(baseDir).isEqualTo(expectedBaseDir)
+        // Windows can spell the temp directory with a short name, so compare real paths.
+        assertThat(client.getBaseDir(projectBackendId).toRealPath()).isEqualTo(analysisSourceRoot().toRealPath())
     }
 
     @Test
-    fun should_find_module_basedir() {
-        val expectedBaseDir = Paths.get(module.guessModuleDir()!!.path)
-        val baseDir = client.getBaseDir(BackendService.moduleId(module))
+    fun should_find_module_basedir_on_disk_when_the_ide_directory_is_not() {
+        assertThat(Paths.get(module.guessModuleDir()!!.path)).doesNotExist()
 
-        assertThat(baseDir).isEqualTo(expectedBaseDir)
+        // Windows can spell the temp directory with a short name, so compare real paths.
+        assertThat(client.getBaseDir(BackendService.moduleId(module)).toRealPath()).isEqualTo(analysisSourceRoot().toRealPath())
+    }
+
+    @Test
+    fun should_use_the_ide_directory_when_it_is_a_folder_on_disk_without_reading_content_roots() {
+        val folder = analysisSourceRoot()
+        val ideDirectory = runFixtureIo { LocalFileSystem.getInstance().refreshAndFindFileByNioFile(folder) }
+
+        val baseDir = client.resolveBaseDir(project, ideDirectory) { throw AssertionError("content roots must not be read") }
+
+        assertThat(baseDir.toRealPath()).isEqualTo(folder.toRealPath())
+    }
+
+    @Test
+    fun should_fall_back_to_the_ide_directory_when_no_content_root_is_on_disk() {
+        val ideDirectory = project.guessProjectDir()!!
+
+        val baseDir = client.resolveBaseDir(project, ideDirectory) { emptyArray() }
+
+        assertThat(baseDir).isEqualTo(Paths.get(ideDirectory.path))
+    }
+
+    @Test
+    fun should_not_find_a_basedir_without_ide_directory_nor_content_root() {
+        Assertions.assertThrows(ConfigScopeNotFoundException::class.java) { client.resolveBaseDir(project, null) { emptyArray() } }
     }
 
     @Test
@@ -499,6 +541,16 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         val updatedRisks = emptyList<DependencyRiskDto>()
 
         assertDoesNotThrow { client.didChangeDependencyRisks("unknown-project-id", closedRiskIds, addedRisks, updatedRisks) }
+    }
+
+    @Test
+    fun should_ignore_dependency_risks_changes_of_a_module_scope() {
+        val risksCache = mock(DependencyRisksCache::class.java)
+        replaceProjectService(DependencyRisksCache::class.java, risksCache)
+
+        client.didChangeDependencyRisks(BackendService.moduleId(module), emptySet(), listOf(aDependencyRiskDto(DependencyRiskDto.Status.OPEN, listOf())), emptyList())
+
+        verifyNoInteractions(risksCache)
     }
 
     @Test

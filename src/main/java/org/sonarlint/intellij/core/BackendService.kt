@@ -178,6 +178,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.log.SetLogLevelParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.newcode.GetNewCodeDefinitionParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.GetPluginStatusesResponse
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.SetStandaloneEnabledLanguagesParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.progress.CancelTaskParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.remediation.aicodefix.SuggestFixParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.remediation.aicodefix.SuggestFixResponse
@@ -242,6 +243,10 @@ class BackendService : Disposable {
         busConnection.subscribe(GlobalConfigurationListener.TOPIC, object : GlobalConfigurationListener.Adapter() {
             override fun applied(previousSettings: SonarLintGlobalSettings, newSettings: SonarLintGlobalSettings) {
                 connectionsUpdated(newSettings.serverConnections)
+                val languages = LanguageEnablement.selection(newSettings)
+                if (languages != LanguageEnablement.selection(previousSettings)) {
+                    setStandaloneEnabledLanguages(languages)
+                }
             }
 
             override fun changed(serverList: List<ServerConnection>) {
@@ -454,7 +459,7 @@ class BackendService : Disposable {
                 workDir,
                 EnabledLanguages.findEmbeddedPlugins(),
                 EnabledLanguages.getEmbeddedPluginsForConnectedMode(),
-                EnabledLanguages.enabledLanguagesInStandaloneMode,
+                EnabledLanguages.supportedLanguagesInStandaloneMode,
                 EnabledLanguages.extraEnabledLanguagesInConnectedMode,
                 emptySet(),
                 sonarQubeConnections,
@@ -466,7 +471,8 @@ class BackendService : Disposable {
                 LanguageSpecificRequirements(jsTsRequirements, false),
                 getGlobalSettings().isAutoTrigger,
                 null,
-                trackedProjectsLogLevel()
+                trackedProjectsLogLevel(),
+                LanguageEnablement.current()
             )
         )
     }
@@ -1138,6 +1144,23 @@ class BackendService : Disposable {
         fun findProject(configScopeId: String): Project? {
             return ProjectManager.getInstance().openProjects.find { projectId(it) == configScopeId }
         }
+
+        /**
+         * The project of a configuration scope, which is the project itself or one of its modules, unless it is closing or not
+         * initialized yet. Every callback that gets a project service must use this: SLCORE can call back after the project
+         * closed, or while a light test project is disposed between tests, and getting a service then fails to create it, which
+         * the platform keeps for the project.
+         */
+        fun findUsableProject(configScopeId: String): Project? {
+            return (findModule(configScopeId)?.project ?: findProject(configScopeId))?.takeIf { isUsable(it) }
+        }
+
+        /** Like [findUsableProject], but only for the scope of the project itself: a module scope gives nothing. */
+        fun findUsableProjectScope(configScopeId: String): Project? {
+            return findProject(configScopeId)?.takeIf { isUsable(it) }
+        }
+
+        fun isUsable(project: Project): Boolean = !project.isDisposed && project.isInitialized
     }
 
     override fun dispose() {
@@ -1328,7 +1351,19 @@ class BackendService : Disposable {
 
     fun getPluginStatuses(project: Project): CompletableFuture<GetPluginStatusesResponse> {
         val projectId = projectId(project)
-        return requestFromBackend { it.pluginService.getPluginStatuses(GetPluginStatusesParams(projectId)) }
+        return dispatchConnectionRequest { it.pluginService.getPluginStatuses(GetPluginStatusesParams(projectId)) }
+    }
+
+    fun getStandalonePluginStatuses(): CompletableFuture<GetPluginStatusesResponse> {
+        return dispatchConnectionRequest { it.pluginService.getPluginStatuses(GetPluginStatusesParams(null)) }
+    }
+
+    /**
+     * Runs on the connection dispatch chain, like connection updates, so rapid selections reach the backend in order and
+     * a status fetch made afterwards sees the latest one.
+     */
+    fun setStandaloneEnabledLanguages(languages: Set<Language>) {
+        dispatchConnectionAction { it.pluginService.setStandaloneEnabledLanguages(SetStandaloneEnabledLanguagesParams(languages)) }
     }
 
     fun getAiIntegrationState(project: Project?, detectedAgents: List<AiAgent>): CompletableFuture<AiIntegrationSnapshot> {
