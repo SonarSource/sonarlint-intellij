@@ -85,7 +85,7 @@ class ConfigurationTests : BaseUiTest() {
             .activateLicense()
             .addBundledPluginToKeep("sonar-java")
             .addBundledPluginToKeep("sonar-security")
-            .addBundledPluginToKeep("sonar-scala")
+            .addBundledPluginToKeep("sonar-dre-scala")
             .addBundledPluginToKeep("sonar-php")
             .addBundledPluginToKeep("sonar-python")
             .addBundledPluginToKeep("sonar-kotlin")
