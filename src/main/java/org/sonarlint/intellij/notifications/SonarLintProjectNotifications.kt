@@ -50,6 +50,7 @@ import org.sonarlint.intellij.ui.icons.SonarLintIcons
 import org.sonarlint.intellij.util.GlobalLogOutput
 import org.sonarsource.sonarlint.core.client.utils.ClientLogOutput
 import org.sonarsource.sonarlint.core.rpc.protocol.client.smartnotification.ShowSmartNotificationParams
+import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
 
 
 @Service(Service.Level.PROJECT)
@@ -85,6 +86,8 @@ class SonarLintProjectNotifications(private val myProject: Project) {
         NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Server Notifications")
     private val bindingSuggestionGroup =
         NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Binding Suggestions")
+    private val languageSuggestionGroup =
+        NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Language Suggestions")
     private val openInIdeGroup: NotificationGroup =
         NotificationGroupManager.getInstance().getNotificationGroup("SonarQube for IDE: Open in IDE")
     private val secretDetectionGroup =
@@ -326,6 +329,20 @@ class SonarLintProjectNotifications(private val myProject: Project) {
         }
     }
 
+    /** Shows the sticky balloon offering to enable [languages], with the given [actions]. */
+    fun languageSuggestion(languages: Set<Language>, vararg actions: AnAction): Notification {
+        return languageSuggestionGroup.createNotification(
+            languageSuggestionTitle(languages),
+            languageSuggestionMessage(languages),
+            NotificationType.INFORMATION
+        ).apply {
+            icon = SonarLintIcons.SONARQUBE_FOR_INTELLIJ
+            isImportant = true
+            actions.forEach { addAction(it) }
+            notify(myProject)
+        }
+    }
+
     fun simpleNotification(title: String?, message: String, type: NotificationType, vararg actions: AnAction) {
         sonarlintGroup.createNotification(
             title ?: "",
@@ -339,3 +356,19 @@ class SonarLintProjectNotifications(private val myProject: Project) {
     }
 
 }
+
+private fun languageSuggestionTitle(languages: Set<Language>): String {
+    val languageWord = if (languages.size == 1) "language" else "languages"
+    return "SonarQube for IDE - $languageWord detected"
+}
+
+private fun languageSuggestionMessage(languages: Set<Language>): String {
+    val names = languages.map { displayName(it) }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+    val detected = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
+    val languageWord = if (names.size == 1) "this language" else "these languages"
+    return "We detected the usage of $detected. Would you like to enable $languageWord for analysis?"
+}
+
+/** Name shown to users, for example "C++" for [Language.CPP]. */
+private fun displayName(language: Language): String =
+    org.sonarsource.sonarlint.core.client.utils.Language.fromDto(language).label

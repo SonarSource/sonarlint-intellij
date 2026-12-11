@@ -23,6 +23,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.guessModuleDir
 import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.testFramework.PlatformTestUtil
 import java.nio.file.Paths
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.assertDoesNotThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
@@ -65,6 +67,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.embeddedserver.Embedde
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageActionItem
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageType
 import org.sonarsource.sonarlint.core.rpc.protocol.client.plugin.DidSkipLoadingPluginParams
+import org.sonarsource.sonarlint.core.rpc.protocol.client.language.LanguageEnablementTrigger
 import org.sonarsource.sonarlint.core.rpc.protocol.common.ClientFileDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Either
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
@@ -399,6 +402,31 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     @Test
     fun should_not_notify_non_failed_plugin_statuses() {
         client.didChangePluginStatuses(projectBackendId, listOf(PluginStatusDto(Language.PYTHON, "Python", PluginStateDto.SYNCED, null, null, null, null)))
+
+        assertThat(projectNotifications).isEmpty()
+    }
+
+    @Test
+    fun should_route_the_language_suggestion_to_the_project_notifications() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+
+        client.suggestEnablingLanguages(projectBackendId, setOf(Language.PYTHON), LanguageEnablementTrigger.FILE_OPENED)
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+
+        assertThat(projectNotifications).extracting("title", "content").containsExactly(
+            tuple(
+                "SonarQube for IDE - language detected",
+                "We detected the usage of Python. Would you like to enable this language for analysis?"
+            )
+        )
+    }
+
+    @Test
+    fun should_ignore_the_language_suggestion_of_an_unknown_project() {
+        globalSettings.dismissedLanguageSuggestions = emptyList()
+
+        client.suggestEnablingLanguages("unknown", setOf(Language.PYTHON), LanguageEnablementTrigger.FILE_OPENED)
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
 
         assertThat(projectNotifications).isEmpty()
     }

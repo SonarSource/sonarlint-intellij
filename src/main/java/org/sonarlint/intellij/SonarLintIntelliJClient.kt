@@ -106,6 +106,7 @@ import org.sonarlint.intellij.fix.ShowFixSuggestion
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
 import org.sonarlint.intellij.notifications.AnalysisRequirementNotifications.notifyOnceForSkippedPlugins
 import org.sonarlint.intellij.notifications.GenerateTokenAction
+import org.sonarlint.intellij.notifications.LanguageSuggestionCoordinator
 import org.sonarlint.intellij.notifications.OpenLinkAction
 import org.sonarlint.intellij.notifications.OpenProjectSettingsAction
 import org.sonarlint.intellij.notifications.OpenSupportedLanguagesPanelAction
@@ -153,6 +154,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.http.ProxyDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.http.X509CertificateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.issue.IssueDetailsDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.issue.RaisedIssueDto
+import org.sonarsource.sonarlint.core.rpc.protocol.client.language.LanguageEnablementTrigger
 import org.sonarsource.sonarlint.core.rpc.protocol.client.log.LogLevel
 import org.sonarsource.sonarlint.core.rpc.protocol.client.log.LogParams
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageActionItem
@@ -1001,6 +1003,12 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         val project = findUsableProject(configurationScopeId) ?: return
 
         getService(project, PromotionProvider::class.java).processExtraLanguagePromotion(languagesToPromote)
+    }
+
+    override fun suggestEnablingLanguages(configurationScopeId: String, languages: Set<Language>, trigger: LanguageEnablementTrigger) {
+        val project = findUsableProject(configurationScopeId) ?: return
+        // Runs on the EDT, like the notification actions and Settings apply, so none of them races on the suggestion state
+        runOnUiThread(project) { getService(project, LanguageSuggestionCoordinator::class.java).suggest(languages) }
     }
 
     @Throws(ConfigScopeNotFoundException::class)

@@ -72,6 +72,7 @@ public final class SonarLintGlobalSettings {
    */
   @Nullable
   private List<String> enabledLanguageNames;
+  private List<String> dismissedLanguageSuggestions = new ArrayList<>();
 
   public SonarLintGlobalSettings() {}
 
@@ -87,6 +88,7 @@ public final class SonarLintGlobalSettings {
     this.taintVulnerabilitiesTabDisclaimerDismissed = original.taintVulnerabilitiesTabDisclaimerDismissed;
     this.neverDownloadCFamilyAnalyzer = original.neverDownloadCFamilyAnalyzer;
     this.enabledLanguageNames = original.enabledLanguageNames;
+    this.dismissedLanguageSuggestions = new ArrayList<>(original.dismissedLanguageSuggestions);
 
     this.servers = new LinkedList<>(original.servers);
     this.fileExclusions = new LinkedList<>(original.fileExclusions);
@@ -280,6 +282,14 @@ public final class SonarLintGlobalSettings {
 
   public void setEnabledLanguageNames(@Nullable List<String> enabledLanguageNames) {
     this.enabledLanguageNames = enabledLanguageNames == null ? null : List.copyOf(enabledLanguageNames);
+  }
+
+  public List<String> getDismissedLanguageSuggestions() {
+    return dismissedLanguageSuggestions;
+  }
+
+  public void setDismissedLanguageSuggestions(List<String> dismissedLanguageSuggestions) {
+    this.dismissedLanguageSuggestions = new ArrayList<>(dismissedLanguageSuggestions);
   }
 
   public static class Rule {

@@ -51,6 +51,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -158,6 +159,9 @@ public abstract class AbstractSonarLintLightTests extends AbstractLightTests {
     getGlobalSettings().setRules(Collections.emptyList());
     getGlobalSettings().setServerConnections(Collections.emptyList());
     getGlobalSettings().setFocusOnNewCode(false);
+    // The backend suggests enabling languages asynchronously when a test opens a file, and that notification can arrive
+    // after teardown expired the others. Tests covering suggestions clear this list themselves.
+    getGlobalSettings().setDismissedLanguageSuggestions(Arrays.stream(Language.values()).map(Language::name).toList());
     setGlobalLevelExclusions(Collections.emptyList());
     getProjectSettings().setConnectionName(null);
     getProjectSettings().setProjectKey(null);

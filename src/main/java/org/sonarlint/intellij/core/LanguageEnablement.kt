@@ -73,4 +73,12 @@ object LanguageEnablement {
             getService(BackendService::class.java).setStandaloneEnabledLanguages(next)
         }
     }
+
+    fun isLanguageSuggestionDismissed(language: Language): Boolean = language.name in getGlobalSettings().dismissedLanguageSuggestions
+
+    /** Stops suggesting [languages], for good. Names are saved sorted, like the selection. */
+    fun dismissLanguageSuggestions(languages: Set<Language>) {
+        val settings = getGlobalSettings()
+        settings.dismissedLanguageSuggestions = (settings.dismissedLanguageSuggestions + languages.map { it.name }).toSortedSet().toList()
+    }
 }
