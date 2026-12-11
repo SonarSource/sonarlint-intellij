@@ -17,9 +17,10 @@
  * License along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02
  */
-package org.sonarlint.intellij.config.project.supported.languages
+package org.sonarlint.intellij.config.languages
 
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.UIUtil
 import java.awt.Component
 import javax.swing.JLabel
 import javax.swing.JTable
@@ -32,8 +33,14 @@ class LanguageCellRenderer : DefaultTableCellRenderer() {
 
     override fun getTableCellRendererComponent(table: JTable, value: Any?, isSelected: Boolean, hasFocus: Boolean, row: Int, column: Int, ): Component {
         val label = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column) as JLabel
-        if (value is PluginStatusDto) {
-            label.text = value.pluginName
+        val muted = value is LanguageStatusCell.Muted
+        when (value) {
+            is PluginStatusDto -> label.text = value.pluginName
+            is LanguageStatusCell.Muted -> label.text = value.label
+        }
+        if (!isSelected) {
+            // Setting the foreground of a DefaultTableCellRenderer sticks, so it is set on every cell
+            label.foreground = if (muted) UIUtil.getLabelDisabledForeground() else table.foreground
         }
         label.border = CELL_PADDING
         return label

@@ -49,13 +49,11 @@ import static org.sonarlint.intellij.config.Settings.getGlobalSettings;
 import static org.sonarlint.intellij.util.ThreadUtilsKt.runOnPooledThread;
 
 public class SonarLintGlobalConfigurable implements Configurable, Configurable.NoScroll {
-  private static final int SETTINGS_TAB_INDEX = 0;
-  private static final int FILE_EXCLUSIONS_TAB_INDEX = 1;
-  private static final int RULES_TAB_INDEX = 2;
-  private static final int ABOUT_TAB_INDEX = 3;
   private JPanel rootPanel;
+  private JComponent settingsTab;
   private ServerConnectionMgmtPanel connectionsPanel;
   private SonarLintGlobalOptionsPanel globalPanel;
+  private EnabledLanguagesPanel enabledLanguagesPanel;
   private SonarLintAboutPanel about;
   private GlobalExclusionsPanel exclusions;
   private RuleConfigurationPanel rules;
@@ -78,6 +76,7 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
     var globalSettings = getGlobalSettings();
     var telemetry = getService(SonarLintTelemetry.class);
     return connectionsPanel.isModified(globalSettings) || globalPanel.isModified(globalSettings)
+      || enabledLanguagesPanel.isModified(globalSettings)
       || about.isModified(telemetry) || exclusions.isModified(globalSettings) || rules.isModified(globalSettings);
   }
 
@@ -91,6 +90,7 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
     var newSettings = new SonarLintGlobalSettings(currentSettings);
     connectionsPanel.save(newSettings);
     globalPanel.save(newSettings);
+    enabledLanguagesPanel.save(newSettings);
     about.save(telemetry);
     rules.save(newSettings);
     exclusions.save(newSettings);
@@ -175,6 +175,7 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
 
     connectionsPanel.load(globalSettings);
     globalPanel.load(globalSettings);
+    enabledLanguagesPanel.load(globalSettings);
     about.load(telemetry);
     rules.load(globalSettings);
     exclusions.load(globalSettings);
@@ -189,7 +190,12 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
       rootPanel.setVisible(false);
       rootPanel = null;
     }
+    tabs = null;
     connectionsPanel = null;
+    if (enabledLanguagesPanel != null) {
+      Disposer.dispose(enabledLanguagesPanel);
+      enabledLanguagesPanel = null;
+    }
     about = null;
     if (rules != null) {
       Disposer.dispose(rules);
@@ -203,6 +209,7 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
       rules = new RuleConfigurationPanel();
       exclusions = new GlobalExclusionsPanel();
       globalPanel = new SonarLintGlobalOptionsPanel();
+      enabledLanguagesPanel = new EnabledLanguagesPanel(this::selectSettingsTab);
       connectionsPanel = new ServerConnectionMgmtPanel();
 
       var settingsPanel = new JPanel(new BorderLayout());
@@ -210,23 +217,37 @@ public class SonarLintGlobalConfigurable implements Configurable, Configurable.N
       settingsPanel.add(connectionsPanel.getComponent(), BorderLayout.CENTER);
 
       var settingsScrollPane = ScrollPaneFactory.createScrollPane(settingsPanel, true);
+      settingsTab = settingsScrollPane;
       settingsScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
       settingsScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 
       rootPanel = new JPanel(new BorderLayout());
       tabs = new JBTabbedPane();
-      tabs.insertTab("Settings", null, settingsScrollPane, "Configure SonarQube for IDE for all projects", SETTINGS_TAB_INDEX);
-      tabs.insertTab("File Exclusions", null, exclusions.getComponent(), "Configure which files should be excluded from analysis", FILE_EXCLUSIONS_TAB_INDEX);
-      tabs.insertTab("Rules", null, rules.getComponent(), "Choose which rules are enabled when not bound to SonarQube (Server, Cloud)", RULES_TAB_INDEX);
-      tabs.insertTab("About", null, about.getComponent(), "About SonarQube for IDE", ABOUT_TAB_INDEX);
+      tabs.addTab("Settings", null, settingsScrollPane, "Configure SonarQube for IDE for all projects");
+      tabs.addTab("Enabled Languages", null, enabledLanguagesPanel.getComponent(), "Choose which languages are analyzed in standalone mode");
+      tabs.addTab("File Exclusions", null, exclusions.getComponent(), "Configure which files should be excluded from analysis");
+      tabs.addTab("Rules", null, rules.getComponent(), "Choose which rules are enabled when not bound to SonarQube (Server, Cloud)");
+      tabs.addTab("About", null, about.getComponent(), "About SonarQube for IDE");
       rootPanel.add(tabs, BorderLayout.CENTER);
     }
 
     return rootPanel;
   }
 
+  public void selectSettingsTab() {
+    if (tabs != null) {
+      tabs.setSelectedComponent(settingsTab);
+    }
+  }
+
+  public void selectEnabledLanguagesTab() {
+    if (tabs != null) {
+      tabs.setSelectedComponent(enabledLanguagesPanel.getComponent());
+    }
+  }
+
   public void selectRule(String ruleKey) {
-    tabs.setSelectedIndex(RULES_TAB_INDEX);
+    tabs.setSelectedComponent(rules.getComponent());
     rules.selectRule(ruleKey);
   }
 }

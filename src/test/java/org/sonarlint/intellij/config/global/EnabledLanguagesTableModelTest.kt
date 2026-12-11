@@ -35,7 +35,7 @@ class EnabledLanguagesTableModelTest {
     fun `a language enabled by default can be turned off without moving`() {
         val secrets = status(Language.SECRETS, PluginStateDto.ACTIVE, "Secrets")
         val python = status(Language.PYTHON, PluginStateDto.DISABLED, "Python")
-        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), EnumSet.of(Language.SECRETS))
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.SECRETS))
         model.setStatuses(listOf(python, secrets))
 
         assertThat(names(model)).containsExactly("Secrets", "Python")
@@ -63,7 +63,7 @@ class EnabledLanguagesTableModelTest {
             status(Language.C, PluginStateDto.ACTIVE, "C"),
             status(Language.CPP, PluginStateDto.ACTIVE, "C++"),
         )
-        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), EnumSet.of(Language.TEXT, Language.SECRETS))
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.TEXT, Language.SECRETS))
         model.setStatuses(statuses)
         model.setValueAt(true, row(model, "Python"), EnabledLanguagesTableModel.Column.ENABLED.ordinal)
 
@@ -75,7 +75,7 @@ class EnabledLanguagesTableModelTest {
 
     @Test
     fun `languages available only in connected mode stay at the bottom`() {
-        val model = EnabledLanguagesTableModel(EnumSet.of(Language.C, Language.PYTHON, Language.TEXT), EnumSet.of(Language.TEXT))
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.C, Language.PYTHON, Language.TEXT), EnumSet.of(Language.SHELL, Language.AZUREPIPELINES), EnumSet.of(Language.TEXT))
         model.setStatuses(
             listOf(
                 status(Language.SHELL, PluginStateDto.DISABLED, "Shell"),
@@ -91,11 +91,10 @@ class EnabledLanguagesTableModelTest {
 
     @Test
     fun `connected-only rows are muted and cannot be toggled`() {
-        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.noneOf(Language::class.java))
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.of(Language.SHELL), NONE)
         model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.DISABLED, "Python"), status(Language.SHELL, PluginStateDto.DISABLED, "Shell")))
 
-        assertThat(model.isConnectedOnlyRow(0)).isFalse()
-        assertThat(model.isConnectedOnlyRow(1)).isTrue()
+        assertThat(model.getValueAt(1, EnabledLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal)).isEqualTo(LanguageStatusCell.Muted("Shell"))
         assertThat(status(model, 1)).isEqualTo(LanguageStatusCell.Muted(EnabledLanguagesTableModel.CONNECTED_ONLY_STATUS))
         assertThat(model.isCellEditable(1, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isFalse()
         assertThat(model.getValueAt(1, EnabledLanguagesTableModel.Column.ENABLED.ordinal)).isEqualTo(false)
@@ -108,14 +107,14 @@ class EnabledLanguagesTableModelTest {
 
     @Test
     fun `a saved connected-only language is never selected`() {
-        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.of(Language.PYTHON, Language.SHELL))
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.of(Language.SHELL), EnumSet.of(Language.PYTHON, Language.SHELL))
 
         assertThat(model.selectedLanguages()).containsExactly(Language.PYTHON)
     }
 
     @Test
     fun `a language being downloaded shows as installing`() {
-        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.of(Language.PYTHON))
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), NONE, EnumSet.of(Language.PYTHON))
         model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.DOWNLOADING, "Python")))
 
         assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DOWNLOADING, "Installing..."))
@@ -123,7 +122,7 @@ class EnabledLanguagesTableModelTest {
 
     @Test
     fun `an active language that is not saved shows as disabled until it is saved`() {
-        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.noneOf(Language::class.java))
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), NONE, NONE)
         model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.ACTIVE, "Python")))
 
         assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
@@ -131,7 +130,7 @@ class EnabledLanguagesTableModelTest {
 
     @Test
     fun `rows without a language, unsupported ones and standalone premium ones are not listed`() {
-        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON, Language.JAVA, Language.TEXT), EnumSet.noneOf(Language::class.java))
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON, Language.JAVA, Language.TEXT), EnumSet.of(Language.SHELL, Language.GO), NONE)
 
         model.setStatuses(
             listOf(
@@ -149,7 +148,7 @@ class EnabledLanguagesTableModelTest {
 
     @Test
     fun `reset replaces the saved selection and the user's edits in place`() {
-        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), EnumSet.of(Language.SECRETS))
+        val model = EnabledLanguagesTableModel(EnumSet.allOf(Language::class.java), NONE, EnumSet.of(Language.SECRETS))
         model.setStatuses(listOf(status(Language.SECRETS, PluginStateDto.ACTIVE, "Secrets"), status(Language.PYTHON, PluginStateDto.DISABLED, "Python")))
         model.setValueAt(true, row(model, "Python"), EnabledLanguagesTableModel.Column.ENABLED.ordinal)
         var notified = 0
@@ -163,6 +162,39 @@ class EnabledLanguagesTableModelTest {
         assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
     }
 
+    @Test
+    fun `a language outside both catalogs is not listed whatever its state`() {
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), EnumSet.of(Language.SHELL), NONE)
+
+        model.setStatuses(
+            listOf(
+                status(Language.PYTHON, PluginStateDto.DISABLED, "Python"),
+                status(Language.GO, PluginStateDto.DISABLED, "Go"),
+                status(Language.C, PluginStateDto.ACTIVE, "C"),
+                status(Language.CPP, PluginStateDto.PREMIUM, "C++"),
+                status(Language.SHELL, PluginStateDto.PREMIUM, "Shell"),
+            )
+        )
+
+        assertThat(names(model)).containsExactly("Python", "Shell")
+        assertThat(model.listedStatuses().map { it.pluginName }).containsExactly("Python", "Shell")
+    }
+
+    @Test
+    fun `an unsaved language stays disabled with a pending change until it is unchecked`() {
+        val model = EnabledLanguagesTableModel(EnumSet.of(Language.PYTHON), NONE, NONE)
+        model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.DISABLED, "Python")))
+        model.setValueAt(true, 0, EnabledLanguagesTableModel.Column.ENABLED.ordinal)
+
+        model.setStatuses(listOf(status(Language.PYTHON, PluginStateDto.ACTIVE, "Python")))
+
+        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED, pendingChange = PendingLanguageChange.WILL_ENABLE))
+
+        model.setValueAt(false, 0, EnabledLanguagesTableModel.Column.ENABLED.ordinal)
+
+        assertThat(status(model, 0)).isEqualTo(LanguageStatusCell.Status(PluginStateDto.DISABLED))
+    }
+
     private fun status(model: EnabledLanguagesTableModel, row: Int) =
         model.getValueAt(row, EnabledLanguagesTableModel.Column.STATUS.ordinal)
 
@@ -170,9 +202,17 @@ class EnabledLanguagesTableModelTest {
         names(model).indexOf(name)
 
     private fun names(model: EnabledLanguagesTableModel) = (0 until model.rowCount).map {
-        (model.getValueAt(it, EnabledLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal) as PluginStatusDto).pluginName
+        when (val value = model.getValueAt(it, EnabledLanguagesTableModel.Column.ANALYSIS_TYPE.ordinal)) {
+            is PluginStatusDto -> value.pluginName
+            is LanguageStatusCell.Muted -> value.label
+            else -> error("Unexpected cell $value")
+        }
     }
 
     private fun status(language: Language, state: PluginStateDto, name: String = language.name) =
         PluginStatusDto(language, name, state, ArtifactSourceDto.EMBEDDED, null, null, null)
+
+    private companion object {
+        val NONE: Set<Language> = EnumSet.noneOf(Language::class.java)
+    }
 }

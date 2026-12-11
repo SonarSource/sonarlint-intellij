@@ -33,13 +33,15 @@ import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
  *   rows, so that a row does not move when toggled, and tells which checkboxes are pending changes;
  * - [checked] is what the checkboxes show: the saved selection plus the user's edits. It survives [setStatuses].
  *
- * Only the languages with a name to show are listed: the unsupported ones and the premium ones that standalone mode
- * supports are left out.
+ * Only the languages of the two catalogs are listed, minus the unsupported ones and the premium ones that standalone
+ * mode supports. The languages of [connectedOnlyLanguages] are listed muted at the bottom.
  *
- * @param standaloneLanguages languages that standalone mode supports. The other rows are only available in connected mode.
+ * @param standaloneLanguages languages that standalone mode supports.
+ * @param connectedOnlyLanguages languages that only connected mode adds. They cannot be selected.
  */
 class EnabledLanguagesTableModel(
     private val standaloneLanguages: Set<Language>,
+    private val connectedOnlyLanguages: Set<Language>,
     saved: Set<Language>,
 ) : AbstractTableModel() {
 
@@ -63,6 +65,9 @@ class EnabledLanguagesTableModel(
         sortRows()
     }
 
+    /** The statuses of the listed rows, in the order of the rows. */
+    fun listedStatuses(): List<PluginStatusDto> = rows.map { it.status }
+
     /** Starts again from the settings that were just loaded, keeping the statuses already known. */
     fun reset(saved: Set<Language>) {
         this.saved = standaloneOnly(saved)
@@ -79,11 +84,9 @@ class EnabledLanguagesTableModel(
 
     override fun getColumnClass(columnIndex: Int): Class<*> = when (Column.entries[columnIndex]) {
         Column.ENABLED -> Boolean::class.javaObjectType
-        Column.ANALYSIS_TYPE -> PluginStatusDto::class.java
+        Column.ANALYSIS_TYPE -> Any::class.java
         Column.STATUS -> LanguageStatusCell::class.java
     }
-
-    fun isConnectedOnlyRow(rowIndex: Int): Boolean = rows[rowIndex].connectedOnly
 
     override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean {
         return Column.entries[columnIndex] == Column.ENABLED && !rows[rowIndex].connectedOnly
@@ -93,7 +96,7 @@ class EnabledLanguagesTableModel(
         val row = rows[rowIndex]
         return when (Column.entries[columnIndex]) {
             Column.ENABLED -> row.language in checked
-            Column.ANALYSIS_TYPE -> row.status
+            Column.ANALYSIS_TYPE -> if (row.connectedOnly) LanguageStatusCell.Muted(row.status.pluginName.orEmpty()) else row.status
             Column.STATUS -> statusCell(row)
         }
     }
@@ -119,8 +122,8 @@ class EnabledLanguagesTableModel(
     private fun toRow(status: PluginStatusDto): Row? {
         val language = status.language ?: return null
         val connectedOnly = language !in standaloneLanguages
-        val hidden = status.state == PluginStateDto.UNSUPPORTED || (status.state == PluginStateDto.PREMIUM && !connectedOnly)
-        return if (hidden) null else Row(language, status, connectedOnly)
+        val listable = if (connectedOnly) language in connectedOnlyLanguages else status.state != PluginStateDto.PREMIUM
+        return if (listable && status.state != PluginStateDto.UNSUPPORTED) Row(language, status, connectedOnly) else null
     }
 
     private fun sortRows() {
