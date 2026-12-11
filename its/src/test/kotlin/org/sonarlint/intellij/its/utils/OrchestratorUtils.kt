@@ -35,7 +35,7 @@ import org.sonarqube.ws.client.usertokens.GenerateRequest
 object OrchestratorUtils {
 
     private const val SONARLINT_USER = "sonarlint"
-    private const val SONARLINT_PWD = "sonarlintpwd"
+    private const val SONARLINT_PWD = "Sonarlint_Passw0rd!"
 
     fun defaultBuilderEnv(): OrchestratorExtensionBuilder {
         return OrchestratorExtension.builder(sonarQubeConfiguration())
