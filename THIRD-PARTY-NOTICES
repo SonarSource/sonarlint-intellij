@@ -3,6 +3,6 @@ that may be distributed under licenses different than the SonarQube for
 IDE: IntelliJ software.
 
 This build does not bundle a proprietary Sonar analyzer. The Java analyzer
-and the OmniSharp plugin are covered by NOTICE.txt. Other Sonar analyzers
+is covered by NOTICE.txt. Other Sonar analyzers
 are downloaded when a language is enabled and are not distributed with this
 program.

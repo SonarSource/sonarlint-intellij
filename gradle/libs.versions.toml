@@ -4,7 +4,6 @@ sonarlint-core = "12.6.0.88628"
 sonarqube-cli = "1.11.0.16877"
 
 sonar-java = "9.0.0.60184"
-sonar-omnisharp = "1.51.0.102263"
 # Not bundled: served to SLOOP by the fake binaries server in tests. They must match the plugin versions of the SonarLint Core
 # build (ondemand/plugins.properties in sonarlint-core), which the checkFakeBinariesVersions task verifies.
 sonar-iac = "2.28.0.24820"
@@ -43,7 +42,6 @@ sonarlint-rpc-java-client = { module = "org.sonarsource.sonarlint.core:sonarlint
 sonarlint-rpc-impl = { module = "org.sonarsource.sonarlint.core:sonarlint-rpc-impl", version.ref = "sonarlint-core" }
 
 sonar-java = { module = "org.sonarsource.java:sonar-java-plugin", version.ref = "sonar-java" }
-sonar-omnisharp = { module = "org.sonarsource.sonarlint.omnisharp:sonarlint-omnisharp-plugin", version.ref = "sonar-omnisharp" }
 sonar-iac = { module = "org.sonarsource.iac:sonar-iac-plugin", version.ref = "sonar-iac" }
 sonar-text = { module = "org.sonarsource.text:sonar-text-plugin", version.ref = "sonar-text" }
 sonar-kotlin = { module = "org.sonarsource.kotlin:sonar-kotlin-plugin", version.ref = "sonar-kotlin" }
@@ -69,7 +67,7 @@ its-remote-robot = { module = "com.intellij.remoterobot:remote-robot", version.r
 its-remote-fixtures = { module = "com.intellij.remoterobot:remote-fixtures", version.ref = "its-remote" }
 
 [bundles]
-sonar-analyzers = ["sonar-java", "sonar-omnisharp"]
+sonar-analyzers = ["sonar-java"]
 its-remote = ["its-remote-robot", "its-remote-fixtures"]
 
 [plugins]
