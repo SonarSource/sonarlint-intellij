@@ -157,6 +157,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.hotspot.CheckStatusCh
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.hotspot.HotspotStatus
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.hotspot.OpenHotspotInBrowserParams
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.initialize.BackendCapability
+import org.sonarsource.sonarlint.core.rpc.protocol.backend.initialize.CSharpRuntime
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.initialize.ClientConstantInfoDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.initialize.HttpConfigurationDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.initialize.InitializeParams
@@ -458,7 +459,8 @@ class BackendService : Disposable {
                 getLocalStoragePath(),
                 workDir,
                 EnabledLanguages.findEmbeddedPlugins(),
-                EnabledLanguages.getEmbeddedPluginsForConnectedMode(),
+                // the Java analyzer is standalone-only, and the OmniSharp plugin is provided by SonarLint Core
+                emptyMap(),
                 EnabledLanguages.supportedLanguagesInStandaloneMode,
                 EnabledLanguages.extraEnabledLanguagesInConnectedMode,
                 emptySet(),
@@ -467,8 +469,7 @@ class BackendService : Disposable {
                 null,
                 nonDefaultRpcRulesConfigurationByKey,
                 getGlobalSettings().isFocusOnNewCode,
-                // false is equivalent to the previous deprecated ctor with null OmnisharpRequirementsDto
-                LanguageSpecificRequirements(jsTsRequirements, false),
+                LanguageSpecificRequirements(jsTsRequirements, CSharpRuntime.OMNISHARP),
                 getGlobalSettings().isAutoTrigger,
                 null,
                 trackedProjectsLogLevel(),

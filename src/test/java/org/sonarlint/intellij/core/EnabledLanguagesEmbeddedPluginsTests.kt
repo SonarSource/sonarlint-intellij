@@ -30,19 +30,10 @@ import org.sonarlint.intellij.AbstractSonarLintLightTests
 class EnabledLanguagesEmbeddedPluginsTests : AbstractSonarLintLightTests() {
 
     @Test
-    fun should_only_embed_the_java_and_omnisharp_analyzers() {
+    fun should_only_embed_the_java_analyzer() {
         val jarNames = EnabledLanguages.findEmbeddedPlugins().map { it.fileName.toString() }
 
-        assertThat(jarNames).hasSize(2)
+        assertThat(jarNames).hasSize(1)
         assertThat(jarNames).anyMatch { it.matches(Regex("sonar-java-plugin-.*\\.jar")) }
-        assertThat(jarNames).anyMatch { it.matches(Regex("sonarlint-omnisharp-plugin-.*\\.jar")) }
-    }
-
-    @Test
-    fun should_only_use_the_omnisharp_analyzer_in_connected_mode() {
-        val plugins = EnabledLanguages.getEmbeddedPluginsForConnectedMode()
-
-        assertThat(plugins).containsOnlyKeys("omnisharp")
-        assertThat(plugins["omnisharp"]!!.fileName.toString()).matches("sonarlint-omnisharp-plugin-.*\\.jar")
     }
 }

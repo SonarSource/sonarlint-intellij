@@ -62,13 +62,6 @@ object EnabledLanguages {
         Language.TERRAFORM
     )
     @JvmStatic
-    fun getEmbeddedPluginsForConnectedMode(): Map<String, Path> {
-        // Java is standalone-only. OmniSharp is the only other analyzer still shipped in the plugin.
-        return findEmbeddedPlugin(getPluginsDir(), "sonarlint-omnisharp-plugin-*.jar", "OmniSharp")?.let { mapOf("omnisharp" to it) }
-            ?: emptyMap()
-    }
-
-    @JvmStatic
     val supportedLanguagesInStandaloneMode: Set<Language>
         get() = supportedLanguagesInStandaloneMode(::isIdeModuleEnabled)
 
@@ -134,15 +127,6 @@ object EnabledLanguages {
         return plugin.path.resolve("plugins")
     }
 
-    private fun findEmbeddedPlugin(pluginsDir: Path, jarFilePattern: String, pluginName: String): Path? {
-        return try {
-            val pluginsPaths = findFilesInDir(pluginsDir, jarFilePattern, "Found $pluginName plugin: ")
-            check(pluginsPaths.size <= 1) { "Multiple plugins found" }
-            if (pluginsPaths.size == 1) pluginsPaths.first() else null
-        } catch (e: Exception) {
-            throw IllegalStateException(e)
-        }
-    }
 
     @Throws(IOException::class)
     private fun findFilesInDir(pluginsDir: Path, pattern: String, logPrefix: String): Set<Path> {
