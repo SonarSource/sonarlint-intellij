@@ -149,6 +149,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.embeddedserver.Embedde
 import org.sonarsource.sonarlint.core.rpc.protocol.client.fix.FixSuggestionDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.hotspot.HotspotDetailsDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.hotspot.RaisedHotspotDto
+import org.sonarsource.sonarlint.core.rpc.protocol.client.hotspot.ShowHotspotsMigrationMessageParams
 import org.sonarsource.sonarlint.core.rpc.protocol.client.http.GetProxyPasswordAuthenticationResponse
 import org.sonarsource.sonarlint.core.rpc.protocol.client.http.ProxyDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.http.X509CertificateDto
@@ -361,6 +362,11 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
     override fun showSoonUnsupportedMessage(params: ShowSoonUnsupportedMessageParams) {
         val project = findUsableProject(params.configurationScopeId) ?: return
         showOneTimeBalloon(project, params.text, params.doNotShowAgainId, OpenLinkAction(SUPPORT_POLICY_LINK, "Learn more"))
+    }
+
+    override fun showHotspotsMigrationMessage(params: ShowHotspotsMigrationMessageParams) {
+        val project = findUsableProject(params.configurationScopeId) ?: return
+        showOneTimeBalloon(project, params.text, params.doNotShowAgainId, OpenLinkAction(params.docsUrl, "Learn more"))
     }
 
     private fun logProjectLevel(
