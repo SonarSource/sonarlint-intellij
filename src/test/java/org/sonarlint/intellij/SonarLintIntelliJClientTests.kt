@@ -21,6 +21,7 @@ package org.sonarlint.intellij
 
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.notification.NotificationAction
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.guessModuleDir
 import com.intellij.openapi.project.guessProjectDir
@@ -55,7 +56,9 @@ import org.sonarlint.intellij.finding.sca.DependencyRisksCache
 import org.sonarlint.intellij.finding.sca.aDependencyRiskDto
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
 import org.sonarlint.intellij.messages.PluginStatusChangeListener
+import org.sonarlint.intellij.notifications.DontShowAgainAction
 import org.sonarlint.intellij.notifications.GenerateTokenAction
+import org.sonarlint.intellij.notifications.OpenLinkAction
 import org.sonarlint.intellij.notifications.OpenProjectSettingsAction
 import org.sonarlint.intellij.notifications.OpenSupportedLanguagesPanelAction
 import org.sonarlint.intellij.promotion.UtmParameters
@@ -701,16 +704,16 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
 
     @Test
     fun should_show_the_hotspots_migration_message_with_a_docs_link_and_a_way_to_dismiss_it() {
-        val doNotShowAgainId = uniqueHotspotsMigrationId()
-        try {
-            client.showHotspotsMigrationMessage(hotspotsMigrationParams(doNotShowAgainId, projectBackendId))
+        client.showHotspotsMigrationMessage(hotspotsMigrationParams(uniqueHotspotsMigrationId(), projectBackendId))
 
-            assertThat(projectNotifications).extracting("title", "content").containsExactly(tuple("", HOTSPOTS_MIGRATION_TEXT))
-            assertThat(projectNotifications.single().actions).extracting<String> { it.templatePresentation.text }
-                .containsExactly("Learn more", "Don't show again")
-        } finally {
-            PropertiesComponent.getInstance().unsetValue(doNotShowAgainId)
-        }
+        val notification = projectNotifications.single()
+        assertThat(notification.title).isEmpty()
+        assertThat(notification.content).isEqualTo(HOTSPOTS_MIGRATION_TEXT)
+        assertThat(notification.type).isEqualTo(NotificationType.WARNING)
+        assertThat(notification.actions).hasSize(2)
+        assertThat(notification.actions[0]).isInstanceOf(OpenLinkAction::class.java)
+        assertThat((notification.actions[0] as OpenLinkAction).link).isEqualTo(HOTSPOTS_MIGRATION_DOCS_URL)
+        assertThat(notification.actions[1]).isInstanceOf(DontShowAgainAction::class.java)
     }
 
     @Test
@@ -719,10 +722,8 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         try {
             client.showHotspotsMigrationMessage(hotspotsMigrationParams(doNotShowAgainId, projectBackendId))
             val notification = projectNotifications.single()
-            val dontShowAgain = notification.actions.single { it.templatePresentation.text == "Don't show again" } as NotificationAction
-            dontShowAgain.actionPerformed(SonarLintTestUtils.createAnActionEvent(project), notification)
-
-            assertThat(PropertiesComponent.getInstance().getBoolean(doNotShowAgainId)).isTrue()
+            notification.actions.filterIsInstance<DontShowAgainAction>().single()
+                .actionPerformed(SonarLintTestUtils.createAnActionEvent(project), notification)
             assertThat(projectNotifications).isEmpty()
 
             client.showHotspotsMigrationMessage(hotspotsMigrationParams(doNotShowAgainId, projectBackendId))
@@ -734,21 +735,26 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
     }
 
     @Test
-    fun should_not_show_the_hotspots_migration_message_for_an_unknown_configuration_scope() {
-        val doNotShowAgainId = uniqueHotspotsMigrationId()
+    fun should_show_the_hotspots_migration_message_for_a_module_scope() {
+        client.showHotspotsMigrationMessage(hotspotsMigrationParams(uniqueHotspotsMigrationId(), BackendService.moduleId(module)))
 
-        client.showHotspotsMigrationMessage(hotspotsMigrationParams(doNotShowAgainId, "unknown-scope"))
+        assertThat(projectNotifications).hasSize(1)
+    }
+
+    @Test
+    fun should_not_show_the_hotspots_migration_message_for_an_unknown_configuration_scope() {
+        client.showHotspotsMigrationMessage(hotspotsMigrationParams(uniqueHotspotsMigrationId(), "unknown-scope"))
 
         assertThat(projectNotifications).isEmpty()
-        assertThat(PropertiesComponent.getInstance().getBoolean(doNotShowAgainId)).isFalse()
     }
 
     private fun uniqueHotspotsMigrationId() = "sonarlint.hotspots.migration.${UUID.randomUUID()}.id"
 
     private fun hotspotsMigrationParams(doNotShowAgainId: String, configScopeId: String) =
-        ShowHotspotsMigrationMessageParams(doNotShowAgainId, configScopeId, HOTSPOTS_MIGRATION_TEXT, "https://docs.example.org/hotspots-migration")
+        ShowHotspotsMigrationMessageParams(doNotShowAgainId, configScopeId, HOTSPOTS_MIGRATION_TEXT, HOTSPOTS_MIGRATION_DOCS_URL)
 
     companion object {
+        private const val HOTSPOTS_MIGRATION_DOCS_URL = "https://docs.example.org/hotspots-migration"
         private const val HOTSPOTS_MIGRATION_TEXT = "Security hotspots are deprecated. Ask an administrator to run the migration."
     }
 

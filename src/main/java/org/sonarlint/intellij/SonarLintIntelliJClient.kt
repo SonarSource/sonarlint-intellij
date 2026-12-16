@@ -20,11 +20,9 @@
 package org.sonarlint.intellij
 
 import com.intellij.ide.BrowserUtil
-import com.intellij.ide.util.PropertiesComponent
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
-import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.application.ApplicationManager
@@ -361,12 +359,12 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
 
     override fun showSoonUnsupportedMessage(params: ShowSoonUnsupportedMessageParams) {
         val project = findUsableProject(params.configurationScopeId) ?: return
-        showOneTimeBalloon(project, params.text, params.doNotShowAgainId, OpenLinkAction(SUPPORT_POLICY_LINK, "Learn more"))
+        get(project).showOneTimeBalloon(params.text, params.doNotShowAgainId, OpenLinkAction(SUPPORT_POLICY_LINK, "Learn more"))
     }
 
     override fun showHotspotsMigrationMessage(params: ShowHotspotsMigrationMessageParams) {
         val project = findUsableProject(params.configurationScopeId) ?: return
-        showOneTimeBalloon(project, params.text, params.doNotShowAgainId, OpenLinkAction(params.docsUrl, "Learn more"))
+        get(project).showOneTimeBalloon(params.text, params.doNotShowAgainId, OpenLinkAction(params.docsUrl, "Learn more"))
     }
 
     private fun logProjectLevel(
@@ -389,12 +387,6 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
             findUsableProject(it)
         }.toSet()
         projects.map { get(it).handle(params) }
-    }
-
-    private fun showOneTimeBalloon(project: Project, message: String, doNotShowAgainId: String, action: AnAction?) {
-        if (!PropertiesComponent.getInstance().getBoolean(doNotShowAgainId)) {
-            get(project).showOneTimeBalloon(message, doNotShowAgainId, action)
-        }
     }
 
     override fun getClientLiveDescription(): String {
