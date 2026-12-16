@@ -724,6 +724,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
             val notification = projectNotifications.single()
             notification.actions.filterIsInstance<DontShowAgainAction>().single()
                 .actionPerformed(SonarLintTestUtils.createAnActionEvent(project), notification)
+            assertThat(PropertiesComponent.getInstance().getBoolean(doNotShowAgainId)).isTrue()
             assertThat(projectNotifications).isEmpty()
 
             client.showHotspotsMigrationMessage(hotspotsMigrationParams(doNotShowAgainId, projectBackendId))
