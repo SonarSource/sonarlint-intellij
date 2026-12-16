@@ -20,7 +20,6 @@
 package org.sonarlint.intellij
 
 import com.intellij.ide.util.PropertiesComponent
-import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.guessModuleDir
@@ -712,6 +711,7 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         assertThat(notification.type).isEqualTo(NotificationType.WARNING)
         assertThat(notification.actions).hasSize(2)
         assertThat(notification.actions[0]).isInstanceOf(OpenLinkAction::class.java)
+        assertThat(notification.actions[0].templatePresentation.text).isEqualTo("Learn more")
         assertThat((notification.actions[0] as OpenLinkAction).link).isEqualTo(HOTSPOTS_MIGRATION_DOCS_URL)
         assertThat(notification.actions[1]).isInstanceOf(DontShowAgainAction::class.java)
     }
