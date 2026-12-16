@@ -1,5 +1,5 @@
 [versions]
-sonarlint-core = "12.6.0.88767"
+sonarlint-core = "12.6.0.88777"
 # Latest released SonarQube CLI, run by the AI Integrations light tests
 sonarqube-cli = "1.11.0.16877"
 
