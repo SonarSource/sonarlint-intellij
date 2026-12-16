@@ -27,6 +27,7 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import javax.swing.JComponent
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.actions.AbstractSonarAction
 import org.sonarlint.intellij.actions.SonarLintToolWindow
 import org.sonarlint.intellij.analysis.AnalysisSubmitter
@@ -58,8 +59,12 @@ class SonarLintTrafficLightAction(private val editor: Editor) : AbstractSonarAct
             val relevantIssues = getService(project, AnalysisSubmitter::class.java).onTheFlyFindingsHolder.getIssuesForFile(file)
                 .filter { !it.isResolved() && (!isFocusOnNewCode || it.isOnNewCode()) }
             val relevantSecurityHotspots =
-                getService(project, AnalysisSubmitter::class.java).onTheFlyFindingsHolder.getSecurityHotspotsForFile(file)
-                    .filter { !it.isResolved() && (!isFocusOnNewCode || it.isOnNewCode()) }
+                if (getService(project, HotspotsAvailability::class.java).isAvailable()) {
+                    getService(project, AnalysisSubmitter::class.java).onTheFlyFindingsHolder.getSecurityHotspotsForFile(file)
+                        .filter { !it.isResolved() && (!isFocusOnNewCode || it.isOnNewCode()) }
+                } else {
+                    emptyList()
+                }
             val relevantTaintVulnerabilitiesCount =
                 getService(project, TaintVulnerabilitiesCache::class.java).getTaintVulnerabilitiesForFile(file)
                     .filter { !it.isResolved() && (!isFocusOnNewCode || it.isOnNewCode()) }

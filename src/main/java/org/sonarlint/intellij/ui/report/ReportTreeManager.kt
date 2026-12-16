@@ -28,6 +28,7 @@ import javax.swing.event.TreeSelectionEvent
 import javax.swing.tree.TreeSelectionModel
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.editor.EditorDecorator
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.finding.issue.vulnerabilities.LocalTaintVulnerability
 import org.sonarlint.intellij.ui.FindingDetailsPanel
 import org.sonarlint.intellij.ui.UiUtils.Companion.runOnUiThread
@@ -223,11 +224,23 @@ class ReportTreeManager(
             allTrees.forEach { it.showsRootHandles = true }
 
             issuesTree.isVisible = true
-            securityHotspotsTree.isVisible = true
             taintsTree.isVisible = true
             oldIssuesTree.isVisible = isFocusOnNewCode
-            oldSecurityHotspotsTree.isVisible = isFocusOnNewCode
             oldTaintsTree.isVisible = isFocusOnNewCode
+            updateHotspotsVisibility(isFocusOnNewCode)
+        }
+    }
+
+    fun updateHotspotsVisibility(isFocusOnNewCode: Boolean) {
+        runOnUiThread(project) {
+            val areHotspotsAvailable = getService(project, HotspotsAvailability::class.java).isAvailable()
+            securityHotspotsTree.isVisible = areHotspotsAvailable
+            oldSecurityHotspotsTree.isVisible = isFocusOnNewCode && areHotspotsAvailable
+            if (!areHotspotsAvailable) {
+                // A hidden tree must not keep showing the details of its selection
+                securityHotspotsTree.clearSelection()
+                oldSecurityHotspotsTree.clearSelection()
+            }
         }
     }
     

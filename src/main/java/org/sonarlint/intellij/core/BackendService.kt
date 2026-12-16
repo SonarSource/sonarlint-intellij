@@ -78,6 +78,7 @@ import org.sonarlint.intellij.config.global.NodeJsSettings
 import org.sonarlint.intellij.config.global.ServerConnection
 import org.sonarlint.intellij.config.global.SonarLintGlobalSettings
 import org.sonarlint.intellij.config.global.credentials.CredentialsService
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.finding.issue.vulnerabilities.TaintVulnerabilitiesCache
 import org.sonarlint.intellij.finding.issue.vulnerabilities.TaintVulnerabilityMatcher
 import org.sonarlint.intellij.fs.VirtualFileEvent
@@ -408,6 +409,8 @@ class BackendService : Disposable {
 
     private fun handleSloopExited() {
         ProjectManager.getInstance().openProjects.forEach { project ->
+            // A new backend reports again, and what the previous one said does not hold anymore
+            getService(project, HotspotsAvailability::class.java).clear()
             runOnUiThread(project) {
                 getService(project, SonarLintToolWindow::class.java).refreshViews()
             }
@@ -707,6 +710,7 @@ class BackendService : Disposable {
         syncBackendLogLevel()
         ModuleManager.getInstance(project).modules.forEach { moduleRemoved(it) }
         val projectId = projectId(project)
+        getService(project, HotspotsAvailability::class.java).clear()
         notifyBackend { it.configurationService.didRemoveConfigurationScope(DidRemoveConfigurationScopeParams(projectId)) }
         getService(GlobalBackgroundTaskTracker::class.java).cleanupTasksForProject(project)
     }
@@ -816,6 +820,7 @@ class BackendService : Disposable {
             }
         }
         
+        getService(project, HotspotsAvailability::class.java).removeScope(moduleId)
         notifyBackend { it.configurationService.didRemoveConfigurationScope(DidRemoveConfigurationScopeParams(moduleId)) }
     }
 

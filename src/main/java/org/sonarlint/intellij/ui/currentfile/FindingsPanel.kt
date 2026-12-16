@@ -46,11 +46,14 @@ import org.sonarlint.intellij.editor.CodeAnalyzerRestarter
 import org.sonarlint.intellij.editor.EditorHighlightRefresh
 import org.sonarlint.intellij.finding.Finding
 import org.sonarlint.intellij.finding.ShowFinding
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.finding.hotspot.LiveSecurityHotspot
 import org.sonarlint.intellij.finding.issue.LiveIssue
 import org.sonarlint.intellij.finding.issue.vulnerabilities.LocalTaintVulnerability
 import org.sonarlint.intellij.finding.sca.LocalDependencyRisk
 import org.sonarlint.intellij.messages.GlobalConfigurationListener
+import org.sonarlint.intellij.messages.HOTSPOTS_AVAILABILITY_TOPIC
+import org.sonarlint.intellij.messages.HotspotsAvailabilityListener
 import org.sonarlint.intellij.messages.ProjectConfigurationListener
 import org.sonarlint.intellij.ui.ToolWindowConstants.TOOL_WINDOW_ID
 import org.sonarlint.intellij.ui.UiUtils.Companion.runOnUiThread
@@ -255,11 +258,13 @@ class FindingsPanel(project: Project) : CurrentFileFindingsPanel(project) {
     private fun isFeatureSupported(treeType: TreeType): Boolean {
         return when (treeType) {
             TreeType.ISSUES -> true // Issues are always supported
-            TreeType.HOTSPOTS -> hotspotSupportStatus is FindingSupportStatus.Supported
+            TreeType.HOTSPOTS -> areHotspotsAvailable() && hotspotSupportStatus is FindingSupportStatus.Supported
             TreeType.TAINTS -> taintSupportStatus is FindingSupportStatus.Supported  
             TreeType.DEPENDENCY_RISKS -> dependencyRiskSupportStatus is FindingSupportStatus.Supported
         }
     }
+
+    private fun areHotspotsAvailable() = getService(project, HotspotsAvailability::class.java).isAvailable()
 
     private fun getFeatureSupportReason(treeType: TreeType): String? {
         return when (treeType) {
@@ -346,9 +351,10 @@ class FindingsPanel(project: Project) : CurrentFileFindingsPanel(project) {
     }
 
     private fun setupStatusListener() {
-        val busConnection = project.messageBus.connect()
+        val busConnection = project.messageBus.connect(this)
         with(busConnection) {
             subscribe(ProjectConfigurationListener.TOPIC, ProjectConfigurationListener { checkSupportStatus() })
+            subscribe(HOTSPOTS_AVAILABILITY_TOPIC, HotspotsAvailabilityListener { redraw() })
             subscribe(GlobalConfigurationListener.TOPIC, object : GlobalConfigurationListener.Adapter() {
                 override fun applied(previousSettings: SonarLintGlobalSettings, newSettings: SonarLintGlobalSettings) {
                     checkSupportStatus()
@@ -518,14 +524,21 @@ class FindingsPanel(project: Project) : CurrentFileFindingsPanel(project) {
 
     fun refreshView(highlightRefresh: EditorHighlightRefresh = EditorHighlightRefresh.enabled()) {
         runOnUiThread(project) {
-            // Clear cache to force complete refresh
-            lastFile = null
-            lastFilterCriteria = null
-            
             // Re-evaluate support when views refresh (e.g., after backend initialization/restart)
             checkSupportStatus()
-            update(currentFile, highlightRefresh)
+            clearCacheAndUpdate(highlightRefresh)
         }
+    }
+
+    private fun redraw() {
+        runOnUiThread(project) { clearCacheAndUpdate(EditorHighlightRefresh.enabled()) }
+    }
+
+    private fun clearCacheAndUpdate(highlightRefresh: EditorHighlightRefresh) {
+        // Clear cache to force complete refresh
+        lastFile = null
+        lastFilterCriteria = null
+        update(currentFile, highlightRefresh)
     }
 
     private fun handleFindingsScopeChanged() {
@@ -699,6 +712,7 @@ class FindingsPanel(project: Project) : CurrentFileFindingsPanel(project) {
         summaryPanel.updateTaints(getBuilder<Finding>(TreeType.TAINTS, isOld = false).numberOfDisplayedFindings(), taintSummaryUiModel)
         summaryPanel.updateDependencyRisks(getBuilder<Finding>(TreeType.DEPENDENCY_RISKS, isOld = false).numberOfDisplayedFindings(), dependencyRiskSummaryUiModel)
 
+        summaryPanel.setHotspotsVisible(areHotspotsAvailable())
         // Use support status instead of just binding status
         summaryPanel.setHotspotsEnabled(isFeatureSupported(TreeType.HOTSPOTS))
         summaryPanel.setTaintsEnabled(isFeatureSupported(TreeType.TAINTS))

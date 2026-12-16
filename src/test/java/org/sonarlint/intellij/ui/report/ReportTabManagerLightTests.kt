@@ -32,6 +32,7 @@ import org.sonarlint.intellij.AbstractSonarLintUILightTests
 import org.sonarlint.intellij.analysis.AnalysisResult
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.finding.LiveFindings
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.finding.issue.LiveIssue
 import org.sonarlint.intellij.fixtures.readOnEdt
 import org.sonarsource.sonarlint.core.rpc.protocol.client.issue.RaisedIssueDto
@@ -100,6 +101,29 @@ class ReportTabManagerLightTests : AbstractSonarLintUILightTests() {
         getService(project, org.sonarlint.intellij.actions.SonarLintToolWindow::class.java).refreshViews()
         awaitUntilAsserted {
             assertThat(refreshCounts.map { it() }).containsExactly(1, 1)
+        }
+    }
+
+    @Test
+    fun `reports show hotspots only while they are available`() {
+        readOnEdt { manager.createReportTab(result("finding")) }
+        awaitUntilAsserted {
+            assertThat(mainToolWindow.reports.single().isShowingHotspots).isFalse()
+        }
+        val availability = getService(project, HotspotsAvailability::class.java)
+        try {
+            // a scope the backend does not know, so that it cannot tell otherwise during the test; removing it is what the module removal does
+            availability.setAvailable("other-scope", true)
+
+            awaitUntilAsserted {
+                assertThat(mainToolWindow.reports.single().isShowingHotspots).isTrue()
+            }
+        } finally {
+            availability.removeScope("other-scope")
+        }
+
+        awaitUntilAsserted {
+            assertThat(mainToolWindow.reports.single().isShowingHotspots).isFalse()
         }
     }
 

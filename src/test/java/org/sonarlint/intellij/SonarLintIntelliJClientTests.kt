@@ -51,6 +51,7 @@ import org.sonarlint.intellij.ai.McpConfigurationCoordinator
 import org.sonarlint.intellij.config.global.ServerConnection
 import org.sonarlint.intellij.config.global.credentials.CredentialsService
 import org.sonarlint.intellij.core.BackendService
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.finding.sca.DependencyRisksCache
 import org.sonarlint.intellij.finding.sca.aDependencyRiskDto
 import org.sonarlint.intellij.messages.PLUGIN_STATUS_CHANGE_TOPIC
@@ -68,6 +69,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStateDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.plugin.PluginStatusDto
 import org.sonarsource.sonarlint.core.rpc.protocol.backend.tracking.DependencyRiskDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.embeddedserver.EmbeddedServerStartedParams
+import org.sonarsource.sonarlint.core.rpc.protocol.client.hotspot.HotspotDetailsDto
 import org.sonarsource.sonarlint.core.rpc.protocol.client.hotspot.ShowHotspotsMigrationMessageParams
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageActionItem
 import org.sonarsource.sonarlint.core.rpc.protocol.client.message.MessageType
@@ -76,6 +78,7 @@ import org.sonarsource.sonarlint.core.rpc.protocol.client.language.LanguageEnabl
 import org.sonarsource.sonarlint.core.rpc.protocol.common.ClientFileDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Either
 import org.sonarsource.sonarlint.core.rpc.protocol.common.Language
+import org.sonarsource.sonarlint.core.rpc.protocol.common.TextRangeDto
 import org.sonarsource.sonarlint.core.rpc.protocol.common.TokenDto
 
 class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
@@ -749,12 +752,65 @@ class SonarLintIntelliJClientTests : AbstractSonarLintLightTests() {
         assertThat(projectNotifications).isEmpty()
     }
 
+    @Test
+    fun should_keep_the_hotspots_availability_of_a_module_scope_in_its_project() {
+        val availability = mock(HotspotsAvailability::class.java)
+        replaceProjectService(HotspotsAvailability::class.java, availability)
+
+        client.didChangeHotspotsAvailability(BackendService.moduleId(module), true)
+
+        verify(availability).setAvailable(BackendService.moduleId(module), true)
+    }
+
+    @Test
+    fun should_not_open_a_hotspot_when_hotspots_are_not_available() {
+        val availability = mock(HotspotsAvailability::class.java)
+        replaceProjectService(HotspotsAvailability::class.java, availability)
+        whenever(availability.isAvailable(projectBackendId)).thenReturn(false)
+
+        client.showHotspot(projectBackendId, hotspotDetails())
+
+        assertThat(projectNotifications).extracting("content")
+            .containsExactly("The Security Hotspot could not be opened: Security Hotspots are not available in this project")
+    }
+
+    @Test
+    fun should_open_a_hotspot_when_hotspots_are_available() {
+        val availability = mock(HotspotsAvailability::class.java)
+        replaceProjectService(HotspotsAvailability::class.java, availability)
+        whenever(availability.isAvailable(projectBackendId)).thenReturn(true)
+
+        client.showHotspot(projectBackendId, hotspotDetails())
+
+        assertThat(projectNotifications).extracting("content")
+            .containsExactly("Unable to open finding. Cannot find the file: $MISSING_HOTSPOT_PATH. Please verify you are in the right branch.")
+    }
+
+    @Test
+    fun should_not_open_a_hotspot_of_a_scope_without_hotspots_when_another_scope_has_them() {
+        val availability = HotspotsAvailability(project)
+        replaceProjectService(HotspotsAvailability::class.java, availability)
+        availability.setAvailable(projectBackendId, true)
+        availability.setAvailable(BackendService.moduleId(module), false)
+
+        client.showHotspot(BackendService.moduleId(module), hotspotDetails())
+
+        assertThat(projectNotifications).extracting("content")
+            .containsExactly("The Security Hotspot could not be opened: Security Hotspots are not available in this project")
+    }
+
+    private fun hotspotDetails() = HotspotDetailsDto(
+        "hotspotKey", "message", MISSING_HOTSPOT_PATH, TextRangeDto(1, 0, 1, 1), "author", "TO_REVIEW", null,
+        HotspotDetailsDto.HotspotRule("java:S1234", "name", "category", "HIGH", "risk", "vulnerability", "fix"), "code"
+    )
+
     private fun uniqueHotspotsMigrationId() = "sonarlint.hotspots.migration.${UUID.randomUUID()}.id"
 
     private fun hotspotsMigrationParams(doNotShowAgainId: String, configScopeId: String) =
         ShowHotspotsMigrationMessageParams(doNotShowAgainId, configScopeId, HOTSPOTS_MIGRATION_TEXT, HOTSPOTS_MIGRATION_DOCS_URL)
 
     companion object {
+        private val MISSING_HOTSPOT_PATH = Paths.get("src", "MissingHotspot.java")
         private const val HOTSPOTS_MIGRATION_DOCS_URL = "https://docs.example.org/hotspots-migration"
         private const val HOTSPOTS_MIGRATION_TEXT = "Security hotspots are deprecated. Ask an administrator to run the migration."
     }
