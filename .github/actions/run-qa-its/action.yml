@@ -241,7 +241,7 @@ runs:
         metacity --sm-disable --replace &
         sleep 3
 
-    # OmniSharp launches `dotnet OmniSharp.dll`. The embedded host is net6, and
+    # OmniSharp launches `dotnet OmniSharp.dll`. The downloaded host is net6, and
     # the Rider sample projects target net6.0 so MSBuild can load System.Runtime 6.
     - name: Restore .NET SDK cache
       if: startsWith(inputs.ide_version, 'RD-')
