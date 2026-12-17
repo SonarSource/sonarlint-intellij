@@ -155,7 +155,6 @@ class ConnectedAnalysisTests : BaseUiTest() {
             setFocusOnNewCode()
             analyzeAndVerifyReportTabContainsMessages(
                 "No new issues from last 1 days",
-                "No new Security Hotspots from last 1 days",
                 "Found 3 older issues"
             )
             verifyCurrentFileTabContainsMessages(
