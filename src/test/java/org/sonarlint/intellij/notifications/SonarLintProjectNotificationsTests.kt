@@ -20,6 +20,7 @@
 package org.sonarlint.intellij.notifications
 
 import com.google.common.collect.Lists
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationGroup
 import com.intellij.notification.NotificationType
@@ -36,6 +37,8 @@ import org.sonarlint.intellij.actions.OpenTrackedLinkAction
 import org.sonarlint.intellij.config.global.ServerConnection
 import org.sonarlint.intellij.promotion.UtmParameters
 import org.sonarsource.sonarlint.core.rpc.protocol.client.smartnotification.ShowSmartNotificationParams
+import org.sonarlint.intellij.SonarLintTestUtils
+import java.util.UUID
 import java.util.stream.Stream
 
 class SonarLintProjectNotificationsTests : AbstractSonarLintLightTests() {
@@ -234,7 +237,7 @@ class SonarLintProjectNotificationsTests : AbstractSonarLintLightTests() {
     @Test
     fun should_display_one_time_balloon() {
         val message = "message"
-        val doNotShowAgainId = "id"
+        val doNotShowAgainId = "one.time.balloon.${UUID.randomUUID()}"
 
         sonarLintProjectNotifications.showOneTimeBalloon(message, doNotShowAgainId, null)
 
@@ -244,6 +247,23 @@ class SonarLintProjectNotificationsTests : AbstractSonarLintLightTests() {
         assertThat(notifications[0].type).isEqualTo(NotificationType.WARNING)
         assertThat(notifications[0].icon).isEqualTo(SonarLintIcons.SONARQUBE_FOR_INTELLIJ)
         assertThat(notifications[0].actions.size).isEqualTo(1)
+    }
+
+    @Test
+    fun should_not_display_one_time_balloon_once_dismissed() {
+        val doNotShowAgainId = "one.time.balloon.${UUID.randomUUID()}"
+        try {
+            sonarLintProjectNotifications.showOneTimeBalloon("message", doNotShowAgainId, null)
+            val dontShowAgain = notifications.single().actions.filterIsInstance<DontShowAgainAction>().single()
+            dontShowAgain.actionPerformed(SonarLintTestUtils.createAnActionEvent(project), notifications.single())
+            notifications.clear()
+
+            sonarLintProjectNotifications.showOneTimeBalloon("message", doNotShowAgainId, null)
+
+            assertThat(notifications).isEmpty()
+        } finally {
+            PropertiesComponent.getInstance().unsetValue(doNotShowAgainId)
+        }
     }
 
     @Test

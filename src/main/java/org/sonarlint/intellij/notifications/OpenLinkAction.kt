@@ -24,7 +24,7 @@ import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 
-class OpenLinkAction(private val link: String, text: String) : NotificationAction(text) {
+class OpenLinkAction(val link: String, text: String) : NotificationAction(text) {
 
     override fun actionPerformed(e: AnActionEvent, notification: Notification) {
         BrowserUtil.browse(link)

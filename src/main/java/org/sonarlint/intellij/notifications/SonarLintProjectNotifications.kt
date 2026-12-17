@@ -19,6 +19,7 @@
  */
 package org.sonarlint.intellij.notifications
 
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroup
@@ -289,6 +290,9 @@ class SonarLintProjectNotifications(private val myProject: Project) {
     }
 
     fun showOneTimeBalloon(message: String, doNotShowAgainId: String, action: AnAction?) {
+        if (PropertiesComponent.getInstance().getBoolean(doNotShowAgainId)) {
+            return
+        }
         sonarlintGroup.createNotification(
             "",
             message,
