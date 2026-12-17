@@ -26,6 +26,8 @@ import org.sonarlint.intellij.ui.currentfile.SummaryButton
 class SummaryFilterPage internal constructor(private val button: SummaryButton) {
     val accessibleContext get() = button.accessibleContext
     val isFocusable get() = button.isFocusable
+    val isVisible get() = button.isVisible
+    val text: String get() = button.accessibleContext.accessibleName
     val isSelected get() = button.isSelected()
     var isEnabled: Boolean
         get() = button.isEnabled

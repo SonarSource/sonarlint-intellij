@@ -47,6 +47,8 @@ import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.config.Settings
 import org.sonarlint.intellij.core.BackendService
 import org.sonarlint.intellij.finding.LiveFindings
+import org.sonarlint.intellij.messages.HOTSPOTS_AVAILABILITY_TOPIC
+import org.sonarlint.intellij.messages.HotspotsAvailabilityListener
 import org.sonarlint.intellij.ui.FindingDetailsPanel
 import org.sonarlint.intellij.ui.FindingKind
 import org.sonarlint.intellij.ui.ToolWindowConstants.TOOL_WINDOW_ID
@@ -109,6 +111,14 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     init {
         initializeUI()
         configureInitialState()
+        project.messageBus.connect(this).subscribe(HOTSPOTS_AVAILABILITY_TOPIC, HotspotsAvailabilityListener {
+            // Not a refresh of the findings, which would count as a module of the running analysis
+            runOnUiThread(project) {
+                if (!isLoadingState) {
+                    treeManager.updateHotspotsVisibility(getService(CleanAsYouCodeService::class.java).shouldFocusOnNewCode())
+                }
+            }
+        })
     }
 
     fun updateFindings(analysisResult: AnalysisResult) {

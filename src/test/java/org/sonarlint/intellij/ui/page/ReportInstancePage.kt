@@ -24,6 +24,7 @@ import com.intellij.ui.content.Content
 import org.sonarlint.intellij.fixtures.readOnEdt
 import org.sonarlint.intellij.fixtures.walkComponents
 import org.sonarlint.intellij.ui.tree.IssueTree
+import org.sonarlint.intellij.ui.tree.SecurityHotspotTree
 import org.sonarlint.intellij.ui.report.ReportPanel
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.mockingDetails
@@ -41,6 +42,9 @@ class ReportInstancePage internal constructor(private val content: Content) {
     val messages: List<String> get() = readOnEdt {
         content.component.walkComponents().filterIsInstance<IssueTree>()
             .flatMap { FindingsTreePage(it).issues }.map { it.message }.toList()
+    }
+    val isShowingHotspots: Boolean get() = readOnEdt {
+        content.component.walkComponents().filterIsInstance<SecurityHotspotTree>().any { it.isVisible }
     }
     val statusTexts: List<String> get() = readOnEdt {
         content.component.walkComponents().filterIsInstance<JBLabel>()

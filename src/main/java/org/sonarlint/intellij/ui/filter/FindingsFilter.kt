@@ -26,6 +26,7 @@ import org.apache.commons.lang3.Strings
 import org.sonarlint.intellij.analysis.AnalysisResult
 import org.sonarlint.intellij.analysis.AnalysisSubmitter
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.finding.Finding
 import org.sonarlint.intellij.finding.hotspot.LiveSecurityHotspot
 import org.sonarlint.intellij.finding.issue.LiveIssue
@@ -92,6 +93,8 @@ class FindingsFilter(private val project: Project) {
         )
     }
 
+    private fun areHotspotsAvailable() = getService(project, HotspotsAvailability::class.java).isAvailable()
+
     private fun loadRawFindings(file: VirtualFile?): FilteredFindings {
         if (file == null) {
             return FilteredFindings(
@@ -107,7 +110,7 @@ class FindingsFilter(private val project: Project) {
         
         return FilteredFindings(
             issues = onTheFlyFindingsHolder.getIssuesForFile(file).toList(),
-            hotspots = onTheFlyFindingsHolder.getSecurityHotspotsForFile(file).toList(),
+            hotspots = if (areHotspotsAvailable()) onTheFlyFindingsHolder.getSecurityHotspotsForFile(file).toList() else listOf(),
             taints = taintCache.getTaintVulnerabilitiesForFile(file).toList(),
             dependencyRisks = listOf() // Hide SCA in current file mode
         )
@@ -120,7 +123,7 @@ class FindingsFilter(private val project: Project) {
         
         // Get all findings from the cache (which includes all files that have been analyzed)
         val allIssues = onTheFlyFindingsHolder.getAllIssues().toList()
-        val allHotspots = onTheFlyFindingsHolder.getAllHotspots().toList()
+        val allHotspots = if (areHotspotsAvailable()) onTheFlyFindingsHolder.getAllHotspots().toList() else listOf()
         val allTaints = taintCache.taintVulnerabilities.toList()
         
         return FilteredFindings(

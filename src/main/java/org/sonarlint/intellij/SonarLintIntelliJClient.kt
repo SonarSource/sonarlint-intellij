@@ -93,6 +93,7 @@ import org.sonarlint.intellij.documentation.SonarLintDocumentation.Intellij.SUPP
 import org.sonarlint.intellij.documentation.SonarLintDocumentation.Intellij.TROUBLESHOOTING_CONNECTED_MODE_SETUP_LINK
 import org.sonarlint.intellij.finding.Finding
 import org.sonarlint.intellij.finding.ShowFinding
+import org.sonarlint.intellij.finding.hotspot.HotspotsAvailability
 import org.sonarlint.intellij.finding.hotspot.LiveSecurityHotspot
 import org.sonarlint.intellij.finding.issue.LiveIssue
 import org.sonarlint.intellij.finding.issue.vulnerabilities.LocalTaintVulnerability
@@ -408,7 +409,17 @@ object SonarLintIntelliJClient : SonarLintRpcClientDelegate {
         return NotificationType.INFORMATION
     }
 
+    override fun didChangeHotspotsAvailability(configurationScopeId: String, available: Boolean) {
+        val project = findUsableProject(configurationScopeId) ?: return
+        getService(project, HotspotsAvailability::class.java).setAvailable(configurationScopeId, available)
+    }
+
     override fun showHotspot(configurationScopeId: String, hotspotDetails: HotspotDetailsDto) {
+        val project = findUsableProject(configurationScopeId)
+        if (project != null && !project.isDisposed && !getService(project, HotspotsAvailability::class.java).isAvailable(configurationScopeId)) {
+            get(project).notifyUnableToOpenFinding("The Security Hotspot could not be opened: Security Hotspots are not available in this project")
+            return
+        }
         showFinding(configurationScopeId, hotspotDetails.ideFilePath, hotspotDetails.key, hotspotDetails.rule.key, hotspotDetails.textRange, hotspotDetails.codeSnippet, LiveSecurityHotspot::class.java, emptyList(), hotspotDetails.message)
     }
 

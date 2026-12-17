@@ -42,6 +42,9 @@ class FindingsTabPage internal constructor(
     val summaryFilters: List<SummaryFilterPage>
         get() = readPanelState { panel.walkComponents().filterIsInstance<SummaryButton>().map { SummaryFilterPage(it) }.toList() }
 
+    val hotspotsSummaryFilter: SummaryFilterPage
+        get() = summaryFilters.single { it.text.contains("Security Hotspot") }
+
     val toolbar: FindingsTabToolbarPage = FindingsTabToolbarPage(this, project, panel)
 
     val filters: FindingsTabFiltersPanelPage

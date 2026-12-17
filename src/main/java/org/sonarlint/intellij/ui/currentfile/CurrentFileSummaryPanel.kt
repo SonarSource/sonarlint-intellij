@@ -118,6 +118,9 @@ class CurrentFileSummaryPanel(
     fun updateDependencyRisks(count: Int, uiModel: SummaryUiModel) = dependencyRisksSummaryButton.update(count, uiModel)
 
     fun setHotspotsEnabled(isSelected: Boolean) = hotspotsSummaryButton.setEnabled(isSelected)
+    fun setHotspotsVisible(isVisible: Boolean) {
+        hotspotsSummaryButton.isVisible = isVisible
+    }
     fun setTaintsEnabled(isSelected: Boolean) = taintsSummaryButton.setEnabled(isSelected)
     fun setDependencyRisksEnabled(isSelected: Boolean) = dependencyRisksSummaryButton.setEnabled(isSelected)
 
