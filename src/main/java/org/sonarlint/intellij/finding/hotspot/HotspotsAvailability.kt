@@ -58,8 +58,11 @@ class HotspotsAvailability(private val project: Project) {
         availabilityByScopeId.isEmpty() || availabilityByScopeId.containsValue(true)
     }
 
+    /**
+     * A scope the backend did not tell about yet follows the project, as the views do.
+     */
     fun isAvailable(configScopeId: String): Boolean = synchronized(availabilityByScopeId) {
-        availabilityByScopeId[configScopeId] ?: true
+        availabilityByScopeId[configScopeId] ?: isAvailable()
     }
 
 }

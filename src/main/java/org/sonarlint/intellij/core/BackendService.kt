@@ -409,8 +409,6 @@ class BackendService : Disposable {
 
     private fun handleSloopExited() {
         ProjectManager.getInstance().openProjects.forEach { project ->
-            // A new backend reports again, and what the previous one said does not hold anymore
-            getService(project, HotspotsAvailability::class.java).clear()
             runOnUiThread(project) {
                 getService(project, SonarLintToolWindow::class.java).refreshViews()
             }

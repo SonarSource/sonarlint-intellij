@@ -145,4 +145,11 @@ class HotspotsAvailabilityTests {
         assertThat(availability.isAvailable("unknown")).isTrue()
     }
 
+    @Test
+    fun should_follow_the_project_for_a_scope_the_backend_did_not_tell_about() {
+        availability.setAvailable("project", false)
+
+        assertThat(availability.isAvailable("unknown")).isFalse()
+    }
+
 }
