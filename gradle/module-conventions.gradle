@@ -1,6 +1,7 @@
 // Apply common logic to all module build files
 
 apply(from: "${rootProject.projectDir}/gradle/intellij-dependency-lock.gradle")
+apply(from: "${rootProject.projectDir}/gradle/dependency-version-floors.gradle")
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()

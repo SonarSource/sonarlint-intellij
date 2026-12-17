@@ -29,6 +29,8 @@ mockito-kotlin = "6.4.0"
 mockito = "5.25.0"
 assertj = "3.27.7"
 awaitility = "4.4.0"
+# Minimum version forced on every transitive jackson-core (CVE-2026-142547), see gradle/dependency-version-floors.gradle
+jackson-core = "2.23.1"
 
 its-remote = "0.11.23"
 plugin-verifier = "1.398"

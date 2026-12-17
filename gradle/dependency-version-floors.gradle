@@ -1,0 +1,14 @@
+// Raises transitive dependencies that resolve to versions with known vulnerabilities
+
+def jacksonCoreFloor = extensions.getByType(VersionCatalogsExtension).named("libs").findVersion("jackson-core").get().requiredVersion
+
+configurations.configureEach {
+    resolutionStrategy.eachDependency { details ->
+        def requested = details.requested
+        if (requested.group == "com.fasterxml.jackson.core" && requested.name == "jackson-core"
+            && requested.version && GradleVersion.version(requested.version) < GradleVersion.version(jacksonCoreFloor)) {
+            details.useVersion(jacksonCoreFloor)
+            details.because("CVE-2026-142547")
+        }
+    }
+}

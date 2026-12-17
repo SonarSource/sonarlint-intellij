@@ -137,6 +137,7 @@ dependencies {
 }
 
 apply(from = "gradle/intellij-dependency-lock.gradle")
+apply(from = "gradle/dependency-version-floors.gradle")
 
 apply(from = "gradle/spotless.gradle")
 
