@@ -23,7 +23,7 @@ jobs:
             development/github/token/{REPO_OWNER_NAME_DASH}-jira token | GITHUB_TOKEN;
             development/kv/data/jira user | JIRA_USER;
             development/kv/data/jira token | JIRA_TOKEN;
-      - uses: sonarsource/gh-action-lt-backlog/SubmitReview@1dffaa124641ddce39d8e2a8a81a0483fae9143a # v2
+      - uses: sonarsource/gh-action-lt-backlog/SubmitReview@18715bcefb559c2bed801ca30edae47f318c98ad # v2
         with:
           github-token: ${{ fromJSON(steps.secrets.outputs.vault).GITHUB_TOKEN }}
           jira-user: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_USER }}

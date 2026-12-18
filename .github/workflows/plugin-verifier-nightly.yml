@@ -23,7 +23,7 @@ jobs:
       id-token: write
       contents: write
     steps:
-      - uses: SonarSource/ci-github-actions/get-build-number@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+      - uses: SonarSource/ci-github-actions/get-build-number@252f26b1b23aaeed8bb9b74256a72c3c14ffb7c6 # 2.12.0
         id: build-number
 
   verify_plugin:
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2025.9.12
 
@@ -65,7 +65,7 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Configure Gradle
-        uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-gradle@252f26b1b23aaeed8bb9b74256a72c3c14ffb7c6 # 2.12.0
         with:
           use-develocity: true
           develocity-url: https://develocity.sonar.build
