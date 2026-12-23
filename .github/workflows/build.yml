@@ -33,7 +33,7 @@ jobs:
       id-token: write
       contents: write
     steps:
-      - uses: SonarSource/ci-github-actions/get-build-number@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+      - uses: SonarSource/ci-github-actions/get-build-number@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         id: build-number
 
   aws-auth:
@@ -47,14 +47,14 @@ jobs:
       docker_password: ${{ steps.login-ecr.outputs.docker_password_275878209202_dkr_ecr_eu_central_1_amazonaws_com }}
     steps:
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: eu-central-1
           role-to-assume: arn:aws:iam::275878209202:role/deploymentroles/DevInfraSquadDockerImagesAccessRole
 
       - name: Login to Amazon ECR
         id: login-ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
         with:
           mask-password: 'false'
 
@@ -82,7 +82,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2025.9.12
 
@@ -94,7 +94,7 @@ jobs:
           echo "ULTIMATE_HOME=${IDEA_ULTIMATE_2024_DIR}" >> $GITHUB_ENV
 
       - name: Configure Gradle
-        uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         with:
           use-develocity: true
           develocity-url: https://develocity.sonar.build
@@ -104,7 +104,7 @@ jobs:
             /home/runner/.gradle/wrapper
 
       - name: Build Plugin
-        uses: SonarSource/ci-github-actions/build-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/build-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         id: build_plugin
         with:
           sonar-platform: none
@@ -131,12 +131,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2025.9.12
 
       - name: Configure Gradle
-        uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         with:
           artifactory-reader-role: private-reader
 
@@ -191,7 +191,7 @@ jobs:
         with:
           fetch-depth: 0  # Full history needed for Sonar blame
 
-      - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2025.9.12
 
@@ -203,7 +203,7 @@ jobs:
           echo "ULTIMATE_HOME=${IDEA_ULTIMATE_2024_DIR}" >> $GITHUB_ENV
 
       - name: Configure Gradle
-        uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         with:
           use-develocity: true
           develocity-url: https://develocity.sonar.build
@@ -213,7 +213,7 @@ jobs:
             /home/runner/.gradle/wrapper
 
       - name: Run Tests and Sonar Analysis
-        uses: SonarSource/ci-github-actions/build-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/build-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         with:
           deploy: false
           use-develocity: true
@@ -265,7 +265,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2025.9.12
 
@@ -277,7 +277,7 @@ jobs:
           echo "ULTIMATE_HOME=${IDEA_ULTIMATE_2024_DIR}" >> $GITHUB_ENV
 
       - name: Restore verifier IDEs cache
-        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        uses: SonarSource/gh-action_cache@9a028a71a3da2a757d77312902ffa98395875749 # v1.7.6
         with:
           path: .intellijPlatform/ides
           key: verifier-ides-v2-${{ runner.os }}-${{ runner.arch }}-CI-${{ hashFiles('build.gradle.kts', 'gradle.properties') }}
@@ -285,7 +285,7 @@ jobs:
             verifier-ides-v2-${{ runner.os }}-${{ runner.arch }}-CI-
 
       - name: Configure Gradle
-        uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         with:
           use-develocity: true
           develocity-url: https://develocity.sonar.build
@@ -296,7 +296,7 @@ jobs:
             /home/runner/.gradle/wrapper
 
       - name: Verify Plugin Compatibility
-        uses: SonarSource/ci-github-actions/build-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/build-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         with:
           deploy: false
           sonar-platform: none
@@ -352,12 +352,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2025.9.12
 
       - name: Promote artifacts
-        uses: SonarSource/ci-github-actions/promote@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/promote@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         env:
           PROJECT_VERSION: ${{ needs.build-plugin.outputs.PROJECT_VERSION }}
         with:
