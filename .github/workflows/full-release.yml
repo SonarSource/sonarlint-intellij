@@ -45,4 +45,4 @@ jobs:
           version: ${{ needs.release.outputs.new-version }}
           base-branch: ${{ inputs.branch }}
           token: ${{ github.token }}
-          excluded-modules: its
+          excluded-modules: e2e

@@ -113,7 +113,7 @@ jobs:
           develocity-url: https://develocity.sonar.build
           artifactory-reader-role: private-reader
           artifactory-deployer-role: qa-deployer
-          gradle-args: -x test -x :its:check :buildPlugin :cyclonedxBom
+          gradle-args: -x test -x :e2e:check :buildPlugin :cyclonedxBom
           cache-paths: |
             /home/runner/.gradle/caches
             /home/runner/.gradle/wrapper
@@ -219,7 +219,7 @@ jobs:
           use-develocity: true
           develocity-url: https://develocity.sonar.build
           artifactory-reader-role: private-reader
-          gradle-args: -x :its:check -x :buildPlugin -x :buildPluginBlockmap -x :cyclonedxBom check jacocoTestReport
+          gradle-args: -x :e2e:check -x :buildPlugin -x :buildPluginBlockmap -x :cyclonedxBom check jacocoTestReport
           cache-paths: |
             /home/runner/.gradle/caches
             /home/runner/.gradle/wrapper
@@ -303,7 +303,7 @@ jobs:
           use-develocity: true
           develocity-url: https://develocity.sonar.build
           artifactory-reader-role: private-reader
-          gradle-args: -x test -x check -x :its:check :verifyPlugin
+          gradle-args: -x test -x check -x :e2e:check :verifyPlugin
           cache-paths: |
             /home/runner/.gradle/caches
             !/home/runner/.gradle/caches/*/transforms/
@@ -322,7 +322,7 @@ jobs:
     needs:
       - build-number
       - build-plugin
-    uses: ./.github/workflows/qa-its.yml
+    uses: ./.github/workflows/qa-e2e.yml
     with:
       matrix_mode: ${{ github.event_name == 'pull_request' && 'pr-minimal' || 'pr-all' }}
       project_version: ${{ needs.build-plugin.outputs.PROJECT_VERSION }}

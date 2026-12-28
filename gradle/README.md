@@ -54,7 +54,7 @@ After adding, removing, or updating a dependency, regenerate all lock files:
   :git:dependencies \
   :rider:dependencies \
   :test-common:dependencies \
-  :its:dependencies
+  :e2e:dependencies
 ```
 
 > **Note**: Always commit the updated `gradle.lockfile` files together with the dependency changes.

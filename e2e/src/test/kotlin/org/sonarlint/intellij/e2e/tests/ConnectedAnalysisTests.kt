@@ -1,0 +1,182 @@
+/*
+ * SonarLint for IntelliJ IDEA
+ * Copyright (C) SonarSource Sàrl
+ * sonarlint@sonarsource.com
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02
+ */
+package org.sonarlint.intellij.e2e.tests
+
+import com.sonar.orchestrator.container.Edition
+import com.sonar.orchestrator.http.HttpMethod
+import com.sonar.orchestrator.junit5.OrchestratorExtension
+import com.sonar.orchestrator.locator.FileLocation
+import kotlin.random.Random
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.condition.EnabledIf
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.sonarlint.intellij.e2e.BaseUiTest
+import org.sonarlint.intellij.e2e.tests.domain.CurrentFileTabTests.Companion.enableConnectedModeFromFindingsPanel
+import org.sonarlint.intellij.e2e.tests.domain.CurrentFileTabTests.Companion.verifyCurrentFileTabContainsMessages
+import org.sonarlint.intellij.e2e.tests.domain.ReportTabTests.Companion.analyzeAndVerifyReportTabContainsMessages
+import org.sonarlint.intellij.e2e.utils.ConnectionType
+import org.sonarlint.intellij.e2e.utils.FiltersUtils.setFocusOnNewCode
+import org.sonarlint.intellij.e2e.utils.OpeningUtils.openExistingProject
+import org.sonarlint.intellij.e2e.utils.OpeningUtils.openFile
+import org.sonarlint.intellij.e2e.utils.OrchestratorUtils.defaultBuilderEnv
+import org.sonarlint.intellij.e2e.utils.OrchestratorUtils.executeBuildWithMaven
+import org.sonarlint.intellij.e2e.utils.OrchestratorUtils.generateTokenNameAndValue
+import org.sonarlint.intellij.e2e.utils.OrchestratorUtils.newAdminWsClientWithUser
+import org.sonarlint.intellij.e2e.utils.SettingsUtils.clearConnectionsAndAddSonarQubeConnection
+import org.sonarlint.intellij.e2e.utils.SonarCloudUtils.SONARCLOUD_STAGING_URL
+import org.sonarlint.intellij.e2e.utils.SonarCloudUtils.cleanupProjects
+import org.sonarlint.intellij.e2e.utils.SonarCloudUtils.newAdminSonarCloudWsClientWithUser
+import org.sonarqube.ws.client.WsClient
+import org.sonarqube.ws.client.usertokens.GenerateRequest
+import org.sonarqube.ws.client.usertokens.RevokeRequest
+
+@Tag("ConnectedAnalysisTests")
+@EnabledIf("isIntelliJIdea")
+class ConnectedAnalysisTests : BaseUiTest() {
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val ORCHESTRATOR: OrchestratorExtension = defaultBuilderEnv()
+            .setEdition(Edition.DEVELOPER)
+            .activateLicense()
+            .addBundledPluginToKeep("sonar-java")
+            .addBundledPluginToKeep("sonar-security")
+            .addBundledPluginToKeep("sonar-php")
+            .addBundledPluginToKeep("sonar-python")
+            .addBundledPluginToKeep("sonar-swift")
+            .addBundledPluginToKeep("sonar-kotlin")
+            .addBundledPluginToKeep("sonar-go")
+            .build()
+
+        private lateinit var adminWsClient: WsClient
+        private lateinit var adminSonarCloudWsClient: WsClient
+
+        const val TAINT_VULNERABILITY_PROJECT_KEY = "sample-java-taint-vulnerability"
+        const val ISSUE_PROJECT_KEY = "sli-java-issues"
+        val SONARCLOUD_ISSUE_PROJECT_KEY = projectKey(ISSUE_PROJECT_KEY)
+
+        lateinit var tokenName: String
+        lateinit var tokenValue: String
+        lateinit var sonarCloudToken: String
+        private val sonarCloudTokenName = "SLCORE-IT-${System.currentTimeMillis()}"
+
+        private fun projectKey(key: String): String {
+            val randomPositiveInt = Random.nextInt(Int.MAX_VALUE)
+            return "sonarlint-its-$key-$randomPositiveInt"
+        }
+
+        @JvmStatic
+        @BeforeAll
+        fun createSonarLintUser() {
+            adminWsClient = newAdminWsClientWithUser(ORCHESTRATOR.server)
+            val token = generateTokenNameAndValue(adminWsClient, "sonarlintUser")
+            tokenName = token.first
+            tokenValue = token.second
+
+            adminSonarCloudWsClient = newAdminSonarCloudWsClientWithUser(SONARCLOUD_STAGING_URL)
+            sonarCloudToken = adminSonarCloudWsClient.userTokens()
+                .generate(GenerateRequest().setName(sonarCloudTokenName))
+                .token
+
+            clearConnectionsAndAddSonarQubeConnection(ORCHESTRATOR.server.url, tokenValue)
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun cleanup() {
+            cleanupProjects(adminSonarCloudWsClient, SONARCLOUD_ISSUE_PROJECT_KEY)
+            adminSonarCloudWsClient.userTokens().revoke(RevokeRequest().setName(sonarCloudTokenName))
+        }
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    inner class SampleJavaTaintVulnerabilityTests : BaseUiTest() {
+
+        @BeforeAll
+        fun initProfile() {
+            ORCHESTRATOR.server.restoreProfile(FileLocation.ofClasspath("/java-taint-hotspot-issue.xml"))
+
+            ORCHESTRATOR.server.provisionProject(TAINT_VULNERABILITY_PROJECT_KEY, "Sample Java Taint Vulnerability")
+            ORCHESTRATOR.server.associateProjectToQualityProfile(
+                TAINT_VULNERABILITY_PROJECT_KEY,
+                "java",
+                "SonarLint IT Java Taint Hotspot Issue"
+            )
+            ORCHESTRATOR.server.associateProjectToQualityProfile(
+                TAINT_VULNERABILITY_PROJECT_KEY,
+                "swift",
+                "Sonar way comprehensive"
+            )
+            ORCHESTRATOR.server.newHttpCall("/api/new_code_periods/set")
+                .setMethod(HttpMethod.POST)
+                .setAdminCredentials()
+                .setParam("type", "NUMBER_OF_DAYS")
+                .setParam("value", 1.toString())
+                .execute()
+
+            // Build and analyze project to raise hotspot
+            executeBuildWithMaven("projects/sample-java-taint-vulnerability/pom.xml", ORCHESTRATOR)
+
+            // Analyze a second time for the measure to be returned by the web API
+            executeBuildWithMaven("projects/sample-java-taint-vulnerability/pom.xml", ORCHESTRATOR)
+        }
+
+        @Test
+        fun should_focus_on_new_code_in_each_tabs_then_should_find_taint_vulnerability_in_connected_mode() = uiTest {
+            openExistingProject("sample-java-taint-vulnerability")
+
+            // Focus On New Code Test
+            enableConnectedModeFromFindingsPanel(TAINT_VULNERABILITY_PROJECT_KEY, true, "Orchestrator", ConnectionType.SQS)
+            openFile("src/main/java/foo/FileWithSink.java", "FileWithSink.java")
+            setFocusOnNewCode()
+            analyzeAndVerifyReportTabContainsMessages(
+                "No new issues from last 1 days",
+                "Found 3 older issues"
+            )
+            verifyCurrentFileTabContainsMessages(
+                "Found 3 older issues",
+                "Found 1 older Taint Vulnerability"
+            )
+        }
+
+        @Test
+        fun should_analyze_swift() = uiTest {
+            openExistingProject("sample-swift")
+
+            enableConnectedModeFromFindingsPanel(TAINT_VULNERABILITY_PROJECT_KEY, true, "Orchestrator", ConnectionType.SQS)
+
+            openFile("file.swift")
+            verifyCurrentFileTabContainsMessages(
+                "Found 1 issue",
+                "Use \"try\" or \"try?\" here instead; \"try!\" disables error propagation."
+            )
+            enableConnectedModeFromFindingsPanel(TAINT_VULNERABILITY_PROJECT_KEY, false, "Orchestrator", ConnectionType.SQS)
+        }
+
+    }
+
+}

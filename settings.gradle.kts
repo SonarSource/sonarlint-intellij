@@ -120,7 +120,7 @@ dependencyResolutionManagement {
     }
 }
 
-include("its", "clion", "clion-resharper", "nodejs", "common", "git", "rider", "test-common")
+include("e2e", "clion", "clion-resharper", "nodejs", "common", "git", "rider", "test-common")
 
 val isCiServer = System.getenv("CI") != null
 
