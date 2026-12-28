@@ -543,22 +543,22 @@ tasks {
 // Gradle 9 makes configurations immutable after they are consumed as a variant, so all
 // artifact registrations must happen here (not in task doLast blocks).
 artifacts {
-    add("archives", tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }) {
+    val pluginArchive = tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }
+    // Artifactory reads publication paths before buildPlugin runs. Only the file name is needed here.
+    fun companionFile(suffix: String) = providers.provider { File(pluginArchive.get().asFile.path + suffix) }
+
+    add("archives", pluginArchive) {
         name = project.name
         extension = "zip"
         type = "zip"
     }
-    add("archives", tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }.map {
-        file(it.asFile.absolutePath + ".blockmap.zip")
-    }) {
+    add("archives", companionFile(".blockmap.zip")) {
         name = project.name
         extension = "zip.blockmap.zip"
         type = "zip"
         builtBy(tasks.named("buildPluginBlockmap"))
     }
-    add("archives", tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }.map {
-        file(it.asFile.absolutePath + ".hash.json")
-    }) {
+    add("archives", companionFile(".hash.json")) {
         name = project.name
         extension = "zip.hash.json"
         type = "json"
