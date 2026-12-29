@@ -55,7 +55,7 @@ Services are accessed via `SonarLintUtils.getService(Class)` (app-level) or `Son
 | `nodejs/` | Node.js language support |
 | `git/` | Git integration |
 | `test-common/` | Shared test utilities |
-| `its/` | UI integration tests (CI-only) |
+| `e2e/` | UI E2E tests (CI-only) |
 
 ## Build and Validation
 
@@ -66,19 +66,19 @@ Services are accessed via `SonarLintUtils.getService(Class)` (app-level) or `Son
 ./gradlew compileKotlin compileTestKotlin
 ```
 
-**Unit tests only** — excludes ITs and build artifact:
+**Unit and integration tests** — excludes E2E tests and build artifact:
 ```bash
-./gradlew -x :its:check -x :buildPlugin -x :buildPluginBlockmap -x :cyclonedxBom check
+./gradlew -x :e2e:check -x :buildPlugin -x :buildPluginBlockmap -x :cyclonedxBom check
 ```
 
 **Build plugin only** — no tests:
 ```bash
-./gradlew -x test -x :its:check :buildPlugin
+./gradlew -x test -x :e2e:check :buildPlugin
 ```
 
-**Full check and build** (excludes ITs, which are CI-only):
+**Full check and build** (excludes E2E tests, which are CI-only):
 ```bash
-./gradlew -x :its:check check buildPlugin
+./gradlew -x :e2e:check check buildPlugin
 ```
 
 **Plugin compatibility verification** (local, minimal):
@@ -104,11 +104,11 @@ This downloads IntelliJ Community 2024.2 on first run. To use a local IDE instal
 
 The sandbox (instance files, JDK config) is stored under `build/sonarlint-test`. Running `./gradlew clean` will wipe it.
 
-### Light UI tests
+### Light UI integration tests
 
 Extension-driven UI coverage uses `AbstractSonarLintLightTests` with production extension points and headless tool-window registration. See [test-common/LIGHT_UI_TESTS.md](test-common/LIGHT_UI_TESTS.md).
 
-**Prefer light tests over heavy UI tests.** Cover new UI behavior with a light test in `src/test`: subclass `AbstractSonarLintUILightTests` and drive the UI through page objects (`ui/page`). Light tests run on every build, on all OSes, in seconds. Only add a Remote Robot test in `its/` for behavior that needs a full IDE instance, such as flavor-specific project import.
+**Prefer light tests over heavy UI tests.** Cover new UI behavior with a light test in `src/test`: subclass `AbstractSonarLintUILightTests` and drive the UI through page objects (`ui/page`). Light tests run on every build, on all OSes, in seconds. Only add a Remote Robot test in `e2e/` for behavior that needs a full IDE instance, such as flavor-specific project import.
 
 **Use the real SLOOP, mock the outside world.** Light tests start the real SLOOP backend, so the feature is exercised end to end through the plugin and SLCORE. Do not replace `BackendService` with a mock. Instead, fake what lies outside the plugin and SLOOP: SonarQube Server/Cloud, downloaded binaries, tools installed on the machine, the user's terminal. Where the real tool can be isolated, prefer it to a fake. For example, `AiIntegrationsTabLightTests` installs the real SonarQube CLI (`SonarQubeCli`, the latest release resolved from Artifactory by the `sonarqubeCli` configuration), runs its commands in the real IDE terminal, and signs it in through a real IDE connection to a fake SonarQube Server. Only what would download the CLI or open a browser replaces the `CliTerminalAdapter` service, with a `RecordingTerminal`: installing and the browser sign-in.
 
@@ -116,17 +116,17 @@ To fake SonarQube Server or Cloud, register `MockWebServerExtension` (in `test-c
 
 The `:test` task gives SLOOP its own user home (`build/sloop-user-home`) and an empty tool search path (`sonarlint.internal.ai.searchPath`, which replaces `PATH`, and `/etc/paths` on macOS), so tools installed on the machine do not leak into tests. SLOOP still searches the official install locations, now under that user home, so put fake tools there. `HOME`, `SONAR_USER_HOME` and `SONARQUBE_CLI_KEYCHAIN_FILE` point there too, so the real SonarQube CLI, its install script and `sonar integrate` never change the machine's own setup, shell profile or keychain. SLOOP splits its JVM options on spaces, so this only works from a checkout path without spaces; otherwise the tests that need it are skipped.
 
-### Integration tests
+### E2E tests
 
-ITs require a running display and `SONARCLOUD_IT_TOKEN`. Supported on **Windows and Linux only** — macOS is not supported due to native file dialog incompatibility with the UI test framework.
+E2E tests require a running display and `SONARCLOUD_IT_TOKEN`. Supported on **Windows and Linux only** — macOS is not supported due to native file dialog incompatibility with the UI test framework.
 
-CI coverage (PR path filter and weekly full/EAP matrix) is documented in [`its/README.md`](its/README.md).
+CI coverage (PR path filter and weekly full/EAP matrix) is documented in [`e2e/README.md`](e2e/README.md).
 
 On headless Linux, `xvfb` is required. On Windows and Linux with a display, start the IDE with the plugin, wait for it to be ready, then run the tests:
 
 ```bash
-./gradlew :its:runIdeForUiTests -PijVersion=IC-2024.2 &
-./gradlew :its:check -PijVersion=IC-2024.2
+./gradlew :e2e:runIdeForUiTests -PijVersion=IC-2024.2 &
+./gradlew :e2e:check -PijVersion=IC-2024.2
 ```
 
 ### Optional: local IDE installation
@@ -160,7 +160,7 @@ After adding, removing, or updating any dependency, regenerate all lock files:
   :git:dependencies \
   :rider:dependencies \
   :test-common:dependencies \
-  :its:dependencies
+  :e2e:dependencies
 ```
 
 Always commit the updated lock files together with the dependency change.

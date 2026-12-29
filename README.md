@@ -94,19 +94,19 @@ For the complete list of tasks, see:
 For external contributors, the project should be guaranteed to build from any specific tag. During the development phase, some
 unreleased dependencies not accessible to the public could be used, preventing you from building the project.
 
-How to run UI tests
--------------------
+How to run E2E tests
+--------------------
 
-CI coverage (what runs on PRs vs the weekly full/EAP sweep) is documented in [`its/README.md`](its/README.md).
+CI coverage (what runs on PRs vs the weekly full/EAP sweep) is documented in [`e2e/README.md`](e2e/README.md).
 
 ```bash
-./gradlew :its:runIdeForUiTests &
+./gradlew :e2e:runIdeForUiTests &
 ```
 
-The above will start an IDE instance with the SonarQube for IntelliJ plugin. Wait for the UI robot server to start, then run the ITs:
+The above will start an IDE instance with the SonarQube for IntelliJ plugin. Wait for the UI robot server to start, then run the E2E tests:
 
 ```bash
-./gradlew :its:check
+./gradlew :e2e:check
 ```
 
 Finally, close the IDE.
@@ -114,18 +114,18 @@ Finally, close the IDE.
 To test against a specific version of IntelliJ, the `ijVersion` property can be used, e.g.:
 
 ```bash
-./gradlew :its:runIdeForUiTests -PijVersion=IC-2025.2 &
+./gradlew :e2e:runIdeForUiTests -PijVersion=IC-2025.2 &
 ```
 
 If you want to use a local installation, you can use the `runIdeDirectory` property to point to the directory of the IDE you want to run:
 
 ```bash
-./gradlew :its:runIdeForUiTests -PrunIdeDirectory=<path_to_ide> &
+./gradlew :e2e:runIdeForUiTests -PrunIdeDirectory=<path_to_ide> &
 ```
 
 Please note that the IDE must be in the foreground while tests are executed.
 
-Because some ITs are leveraging SonarCloud, make sure the `SONARCLOUD_IT_TOKEN` env var is defined (you can find the value in our
+Because some E2E tests are leveraging SonarCloud, make sure the `SONARCLOUD_IT_TOKEN` env var is defined (you can find the value in our
 password management tool).
 
 How to debug UI tests
@@ -134,7 +134,7 @@ How to debug UI tests
 If you want to debug what happens on the test side, you can launch the test in debug mode from the IDE.
 
 If you want to debug what happens in the SonarQube for IntelliJ plugin, you can open the project in IntelliJ, and run the
-`its:runIdeForUiTests` task in debug mode (for example, from the Gradle panel on the right).
+`e2e:runIdeForUiTests` task in debug mode (for example, from the Gradle panel on the right).
 
 
 How to debug SLOOP
@@ -142,7 +142,7 @@ How to debug SLOOP
 
 If you want to debug SLOOP:
 
-* open the Run configuration you are using to launch the IDE (`runLocalIde` or `its:runIdeForUiTests`)
+* open the Run configuration you are using to launch the IDE (`runLocalIde` or `e2e:runIdeForUiTests`)
 * Add an environment variable: `SONARLINT_JVM_OPTS` with the value `-agentlib:jdwp=transport=dt_socket,address=8080,server=y,suspend=n`
 * Run the task
 * Open the SLCORE project and click `Run` > `Attach to process`
