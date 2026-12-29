@@ -23,7 +23,7 @@ jobs:
       id-token: write
       contents: write
     steps:
-      - uses: SonarSource/ci-github-actions/get-build-number@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+      - uses: SonarSource/ci-github-actions/get-build-number@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         id: build-number
 
   verify_plugin:
@@ -36,14 +36,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2025.9.12
 
       # Cache extracted IDEs and their indices independently of the Gradle version.
       # Refresh snapshots when verifier configuration changes, reusing older caches as a fallback.
       - name: Restore verifier IDEs cache
-        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        uses: SonarSource/gh-action_cache@9a028a71a3da2a757d77312902ffa98395875749 # v1.7.6
         with:
           path: .intellijPlatform/ides
           key: verifier-ides-v2-${{ runner.os }}-${{ runner.arch }}-FULL-${{ hashFiles('build.gradle.kts', 'gradle.properties') }}
@@ -53,7 +53,7 @@ jobs:
             verifier-ides-v2-${{ runner.os }}-${{ runner.arch }}-LATEST-
 
       - name: Cache Gradle
-        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        uses: SonarSource/gh-action_cache@9a028a71a3da2a757d77312902ffa98395875749 # v1.7.6
         with:
           path: |
             ~/.gradle/caches
@@ -65,7 +65,7 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Configure Gradle
-        uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
         with:
           use-develocity: true
           develocity-url: https://develocity.sonar.build

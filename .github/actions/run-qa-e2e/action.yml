@@ -19,13 +19,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: step-security/mise-action@0b7e97d1c09b90582cd9b8298da4c13f6b273d5b # v5.3.0
+    - uses: step-security/mise-action@1ea2c048e3d69e11e4febe8f344b9f2ee81da07a # v5.6.0
       with:
         persist_github_token: true
         version: 2025.9.12
 
     - name: Configure Gradle
-      uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+      uses: SonarSource/ci-github-actions/config-gradle@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
       with:
         use-develocity: true
         develocity-url: https://develocity.sonar.build
@@ -64,7 +64,7 @@ runs:
         echo "ORCHESTRATOR_HOME=${ORCHESTRATOR_HOME}" >> "$GITHUB_ENV"
         mkdir -p "${ORCHESTRATOR_HOME}"
 
-    - uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+    - uses: SonarSource/gh-action_cache@9a028a71a3da2a757d77312902ffa98395875749 # v1.7.6
       with:
         path: ${{ github.workspace }}/orchestrator/${{ steps.month.outputs.month }}
         key: cache-${{ runner.os }}-${{ steps.month.outputs.month }}
@@ -82,7 +82,7 @@ runs:
         rm -f gradle-md5-sums.txt
 
     - name: Restore Gradle Cache
-      uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+      uses: SonarSource/gh-action_cache@9a028a71a3da2a757d77312902ffa98395875749 # v1.7.6
       with:
         path: |
           /home/runner/.gradle/caches
@@ -145,7 +145,7 @@ runs:
 
     - name: Restore IDE from cache
       if: steps.ide-source.outputs.embedded == 'false'
-      uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+      uses: SonarSource/gh-action_cache@9a028a71a3da2a757d77312902ffa98395875749 # v1.7.6
       with:
         path: ${{ steps.ide-source.outputs.cache_path }}
         key: ${{ runner.os }}-jetbrains-ide-${{ inputs.ide_version }}
@@ -245,7 +245,7 @@ runs:
     # the Rider sample projects target net6.0 so MSBuild can load System.Runtime 6.
     - name: Restore .NET SDK cache
       if: startsWith(inputs.ide_version, 'RD-')
-      uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+      uses: SonarSource/gh-action_cache@9a028a71a3da2a757d77312902ffa98395875749 # v1.7.6
       with:
         path: ~/.dotnet
         key: ${{ runner.os }}-dotnet-sdk-6.0
@@ -317,7 +317,7 @@ runs:
         echo "FFMPEG_PID=$!" >> $GITHUB_ENV
 
     - name: Configure Maven
-      uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+      uses: SonarSource/ci-github-actions/config-maven@676a3fc01aa9e81dfb7714a3e67c6b9d49f8dd29 # 2.12.1
       with:
         artifactory-reader-role: private-reader
 

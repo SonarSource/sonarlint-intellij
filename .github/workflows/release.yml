@@ -17,7 +17,7 @@ jobs:
     permissions:
       id-token: write
       contents: write
-    uses: SonarSource/gh-action_release/.github/workflows/main.yaml@d388decd4eeaac016227e6e0bb8d1fc1cd8c71d2 # 7.12.0
+    uses: SonarSource/gh-action_release/.github/workflows/main.yaml@7efafd8a60951f628dbdd6b87e342f7f97a1e1c8 # 7.12.1
     with:
       version: ${{ inputs.version }}
       dryRun: ${{ inputs.dryRun }}

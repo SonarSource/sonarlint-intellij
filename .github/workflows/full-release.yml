@@ -16,7 +16,7 @@ on:
 jobs:
   release:
     name: Release
-    uses: SonarSource/release-github-actions/.github/workflows/ide-automated-release.yml@8036f49f8b4ab8fea5c516feb318da7ce1e69549 # 1.9.18
+    uses: SonarSource/release-github-actions/.github/workflows/ide-automated-release.yml@31788a69dcca413350c1cd2af5b27c9fb0060882 # 1.9.19
     permissions:
       statuses: read
       id-token: write
@@ -40,7 +40,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: SonarSource/release-github-actions/bump-version@8036f49f8b4ab8fea5c516feb318da7ce1e69549 # 1.9.18
+      - uses: SonarSource/release-github-actions/bump-version@31788a69dcca413350c1cd2af5b27c9fb0060882 # 1.9.19
         with:
           version: ${{ needs.release.outputs.new-version }}
           base-branch: ${{ inputs.branch }}
