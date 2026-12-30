@@ -185,6 +185,8 @@ public class ServerStep extends AbstractWizardStepEx {
 
     urlText.setEnabled(sq);
     urlLabel.setEnabled(sq);
+    sonarQubeDescription.setEnabled(sq);
+    sonarCloudDescription.setEnabled(!sq);
     fireStateChanged();
   }
 
