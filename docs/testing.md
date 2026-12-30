@@ -65,9 +65,4 @@ E2E tests require a running display and `SONARCLOUD_IT_TOKEN`. Supported on **Wi
 
 CI coverage (PR path filter and weekly full/EAP matrix) is documented in [`e2e/README.md`](../e2e/README.md).
 
-On headless Linux, `xvfb` is required. On Windows and Linux with a display, start the IDE with the plugin, wait for it to be ready, then run the tests:
-
-```bash
-./gradlew :e2e:runIdeForUiTests -PijVersion=IC-2024.2 &
-./gradlew :e2e:check -PijVersion=IC-2024.2
-```
+On headless Linux, `xvfb` is required. The commands for a local run are in [`e2e/README.md`](../e2e/README.md#local-run).
