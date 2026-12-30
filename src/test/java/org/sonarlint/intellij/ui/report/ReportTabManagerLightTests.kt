@@ -117,6 +117,23 @@ class ReportTabManagerLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
+    fun `selecting a loading report refreshes it once without advancing progress`(): Unit = readOnEdt {
+        manager.createLoadingReportTab("loading", 3)
+        manager.createReportTab(result("selected"))
+        val (loading, selected) = mainToolWindow.reports
+        val refreshes = loading.recordRefreshThreads()
+        val toolWindow = getService(project, SonarLintToolWindow::class.java)
+
+        repeat(2) { toolWindow.refreshViews() }
+        loading.select()
+        selected.select()
+        loading.select()
+
+        assertThat(refreshes).containsExactly(Thread.currentThread())
+        assertThat(loading.statusTexts).containsExactly("Analysis ongoing • 3 modules remaining")
+    }
+
+    @Test
     fun `rapid search edits rebuild the report once with the final query`() {
         readOnEdt { manager.createReportTab(result(issue("unused"), issue("unreachable"))) }
         val report = mainToolWindow.reports.single()

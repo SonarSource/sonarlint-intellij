@@ -31,6 +31,7 @@ import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPanel
 import com.intellij.ui.components.JBPanelWithEmptyText
+import com.intellij.util.Alarm
 import com.intellij.util.SingleAlarm
 import com.intellij.util.ui.AsyncProcessIcon
 import com.intellij.util.ui.StatusText
@@ -82,7 +83,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     
     // Core managers
     private val findingDetailsPanel = FindingDetailsPanel(project, this, FindingKind.MIX)
-    private val searchRefresh = SingleAlarm(::refreshFilteredView, 150, this)
+    private val searchRefresh = SingleAlarm(::refreshFilteredView, 150, this, Alarm.ThreadToUse.SWING_THREAD)
     private val filtersPanel = createFiltersPanel()
     private val findingsFilter = FindingsFilter(project)
     private val displayManager = ReportDisplayManager(filtersPanel)
@@ -177,7 +178,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
             refreshView()
         } else {
             searchRefresh.cancel()
-            refreshPending = lastAnalysisResult != null
+            refreshPending = true
         }
     }
 
@@ -188,6 +189,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
 
     fun refreshView() {
         ApplicationManager.getApplication().assertIsDispatchThread()
+        refreshPending = false
         lastAnalysisResult?.let(::updateFindings) ?: showEmptyState()
     }
     
@@ -427,6 +429,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     
     private fun configureEmptyView() {
         val statusText = findingsPanel.emptyText
+        statusText.clear()
         val backendIsAlive = getService(BackendService::class.java).isAlive()
         
         if (!backendIsAlive) {
