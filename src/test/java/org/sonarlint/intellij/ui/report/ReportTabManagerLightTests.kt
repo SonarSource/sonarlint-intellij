@@ -93,19 +93,40 @@ class ReportTabManagerLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
-    fun `refresh visits every report with a duplicate title once on the EDT`() {
-        val refreshThreads = readOnEdt {
-            manager.createReportTab(result("first"))
-            manager.createReportTab(result("second"))
-            mainToolWindow.reports.map { it.recordRefreshThreads() }
-        }
+    fun `reports with duplicate titles refresh once on the EDT when selected`(): Unit = readOnEdt {
+        val resolved = issue("first")
+        manager.createReportTab(result(resolved))
+        manager.createReportTab(result("second"))
+        val (first, second) = mainToolWindow.reports
+        val firstRefreshes = first.recordRefreshThreads()
+        val secondRefreshes = second.recordRefreshThreads()
+
+        resolved.resolve()
         getService(project, SonarLintToolWindow::class.java).refreshViews()
+        val edt = Thread.currentThread()
         awaitUntilAsserted {
-            assertThat(refreshThreads.map { it.size }).containsExactly(1, 1)
+            assertThat(secondRefreshes).containsExactly(edt)
         }
-        readOnEdt {
-            refreshThreads.forEach { assertThat(it).containsExactly(Thread.currentThread()) }
+        assertThat(firstRefreshes).isEmpty()
+        first.select()
+        assertThat(first.messages).isEmpty()
+        second.select()
+        first.select()
+        assertThat(firstRefreshes).containsExactly(edt)
+        assertThat(secondRefreshes).containsExactly(edt)
+    }
+
+    @Test
+    fun `rapid search edits rebuild the report once with the final query`() {
+        readOnEdt { manager.createReportTab(result(issue("unused"), issue("unreachable"))) }
+        val report = mainToolWindow.reports.single()
+        val updates = report.recordIssueUpdates()
+        report.search("u", "un", "unused")
+
+        awaitUntilAsserted {
+            assertThat(report.messages).containsExactly("unused")
         }
+        assertThat(updates).containsExactly(listOf("unused"))
     }
 
     @Test

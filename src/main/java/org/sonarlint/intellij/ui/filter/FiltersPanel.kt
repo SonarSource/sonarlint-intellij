@@ -43,6 +43,8 @@ class FiltersPanel(
     private val showScopeFilter: Boolean = true
 ) : JBPanel<FiltersPanel>() {
 
+    internal var onSearchChanged = onFilterChanged
+
     // Component references - created via factory
     val scopeLabel = FilterComponentFactory.createLabel("Scope:")
     val scopeCombo = FilterComponentFactory.createScopeCombo()
@@ -114,7 +116,7 @@ class FiltersPanel(
             
             private fun updateSearchFilter() {
                 filterText = searchField.text
-                onFilterChanged()
+                onSearchChanged()
             }
         })
     }

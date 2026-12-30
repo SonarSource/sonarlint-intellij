@@ -22,7 +22,9 @@ package org.sonarlint.intellij.ui.page
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.content.Content
+import com.intellij.util.ui.tree.TreeModelAdapter
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.swing.event.TreeModelEvent
 import javax.swing.tree.TreePath
 import org.mockito.Mockito.spy
 import org.mockito.kotlin.doAnswer
@@ -35,6 +37,28 @@ import org.sonarlint.intellij.ui.tree.IssueTree
 import org.sonarlint.intellij.ui.tree.SecurityHotspotTree
 
 class ReportInstancePage internal constructor(private val content: Content) {
+    fun select() = readOnEdt {
+        checkNotNull(content.manager).setSelectedContent(content)
+    }
+
+    fun search(vararg queries: String) = readOnEdt {
+        val field = (content.component as ReportPanel).requireFiltersPanel().searchField
+        queries.forEach { field.text = it }
+    }
+
+    fun recordIssueUpdates(): List<List<String>> = readOnEdt {
+        val updates = CopyOnWriteArrayList<List<String>>()
+        content.component.walkComponents().filterIsInstance<IssueTree>().forEach { tree ->
+            tree.model.addTreeModelListener(object : TreeModelAdapter() {
+                override fun treeStructureChanged(event: TreeModelEvent) {
+                    val messages = FindingsTreePage(tree).issues.map { it.message }
+                    if (messages.isNotEmpty()) updates.add(messages)
+                }
+            })
+        }
+        updates
+    }
+
     fun recordRefreshThreads(): List<Thread> = readOnEdt {
         val threads = CopyOnWriteArrayList<Thread>()
         val panel = spy(content.component as ReportPanel)

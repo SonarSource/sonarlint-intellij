@@ -34,6 +34,7 @@ import org.sonarlint.intellij.actions.ToolWindowVerboseModeAction;
 import org.sonarlint.intellij.ai.AiIntegrationsController;
 import org.sonarlint.intellij.ai.AiIntegrationsPanel;
 import org.sonarlint.intellij.ui.currentfile.FindingsPanel;
+import org.sonarlint.intellij.ui.report.ReportPanel;
 
 import static org.sonarlint.intellij.ui.ToolWindowConstants.AI_INTEGRATIONS_TAB_TITLE;
 import static org.sonarlint.intellij.ui.ToolWindowConstants.HELP_AND_FEEDBACK_TAB_TITLE;
@@ -51,6 +52,14 @@ public class SonarLintToolWindowFactory implements ToolWindowFactory, DumbAware 
     runOnUiThread(project, () -> {
       configureAdditionalGearActions(toolWindow);
       var contentManager = toolWindow.getContentManager();
+      contentManager.addContentManagerListener(new ContentManagerListener() {
+        @Override
+        public void selectionChanged(ContentManagerEvent event) {
+          if (event.getOperation() == ContentManagerEvent.ContentOperation.add && event.getContent().getComponent() instanceof ReportPanel report) {
+            report.refreshIfNeeded();
+          }
+        }
+      });
       var findingsPanel = new FindingsPanel(project);
       var findingsContent = addCurrentFileTab(findingsPanel, contentManager);
       addAiIntegrationsTab(project, contentManager);

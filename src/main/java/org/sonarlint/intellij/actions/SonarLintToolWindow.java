@@ -124,10 +124,10 @@ public final class SonarLintToolWindow implements ProjectBindingListener {
     if (toolWindow != null) {
       runOnUiThread(project, () -> {
         var contentManager = toolWindow.getContentManager();
-        // Refresh all open report tabs
+        // Rebuild inactive reports only when they are selected.
         for (var content : contentManager.getContents()) {
           if (content.getComponent() instanceof ReportPanel reportPanel) {
-            reportPanel.refreshView();
+            reportPanel.requestRefresh(content.isSelected());
           }
         }
       });

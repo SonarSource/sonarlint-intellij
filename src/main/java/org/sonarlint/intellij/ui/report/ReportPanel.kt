@@ -31,6 +31,7 @@ import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPanel
 import com.intellij.ui.components.JBPanelWithEmptyText
+import com.intellij.util.SingleAlarm
 import com.intellij.util.ui.AsyncProcessIcon
 import com.intellij.util.ui.StatusText
 import com.intellij.util.ui.UIUtil
@@ -81,6 +82,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     
     // Core managers
     private val findingDetailsPanel = FindingDetailsPanel(project, this, FindingKind.MIX)
+    private val searchRefresh = SingleAlarm(::refreshFilteredView, 150, this)
     private val filtersPanel = createFiltersPanel()
     private val findingsFilter = FindingsFilter(project)
     private val displayManager = ReportDisplayManager(filtersPanel)
@@ -93,6 +95,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     
     // State
     private var lastAnalysisResult: AnalysisResult? = null
+    private var refreshPending = false
     private var filteredFindingsCache = FilteredFindings(emptyList(), emptyList(), emptyList(), emptyList())
     private var isLoadingState = false
     private var expectedModuleCount = 1
@@ -125,6 +128,8 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     fun updateFindings(analysisResult: AnalysisResult) {
         ApplicationManager.getApplication().assertIsDispatchThread()
         if (project.isDisposed) return
+        searchRefresh.cancel()
+        refreshPending = false
 
         // Update progress if in loading state
         if (isLoadingState) {
@@ -165,6 +170,21 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     }
 
     fun isFiltersPanelVisible(): Boolean = filtersPanel.isVisible
+
+    fun requestRefresh(selected: Boolean) {
+        ApplicationManager.getApplication().assertIsDispatchThread()
+        if (selected) {
+            refreshView()
+        } else {
+            searchRefresh.cancel()
+            refreshPending = lastAnalysisResult != null
+        }
+    }
+
+    fun refreshIfNeeded() {
+        ApplicationManager.getApplication().assertIsDispatchThread()
+        if (refreshPending) refreshView()
+    }
 
     fun refreshView() {
         ApplicationManager.getApplication().assertIsDispatchThread()
@@ -278,9 +298,10 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
         onFilterChanged = ::refreshFilteredView,
         onSortingChanged = ::handleSortingChange,
         onFocusOnNewCodeChanged = ::handleFocusOnNewCodeChange,
-        onFindingsScopeChanged = { /* No action needed for Report tab */ },
-        showScopeFilter = false // Hide scope filter in Report tab
-    )
+        showScopeFilter = false
+    ).apply {
+        onSearchChanged = { searchRefresh.cancelAndRequest() }
+    }
     
     private fun handleSortingChange(sortMode: SortMode) {
         with(treeManager) {
@@ -368,10 +389,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     }
     
     private fun refreshFilteredView() {
-        lastAnalysisResult?.let { 
-            applyFiltering()
-            updateFindings(it)
-        }
+        lastAnalysisResult?.let(::updateFindings)
     }
     
     private fun applyFiltering() {
