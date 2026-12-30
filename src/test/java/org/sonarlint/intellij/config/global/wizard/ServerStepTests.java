@@ -23,6 +23,7 @@ import com.intellij.ide.wizard.CommitStepException;
 import com.intellij.ide.wizard.AbstractWizardStepEx;
 import com.intellij.util.ui.UIUtil;
 import java.util.List;
+import javax.swing.JEditorPane;
 import javax.swing.JRadioButton;
 import org.junit.jupiter.api.Test;
 import org.sonarlint.intellij.AbstractSonarLintLightTests;
@@ -112,6 +113,27 @@ class ServerStepTests extends AbstractSonarLintLightTests {
       .filter(r -> r.getText().isEmpty() && !r.isSelected()).findFirst().orElseThrow().setSelected(true);
 
     assertThat(regionRadios(step)).noneMatch(JRadioButton::isEnabled);
+  }
+
+  @Test
+  void description_of_the_unselected_product_is_greyed_out() {
+    var step = newStep(newModel(), false);
+    var sqcDescription = description(step, "Software-as-a-Service");
+    var sqsDescription = description(step, "self-managed");
+    assertThat(sqcDescription.isEnabled()).isTrue();
+    assertThat(sqsDescription.isEnabled()).isFalse();
+
+    // the product radios have no text: SonarQube Server is the one not selected by default
+    UIUtil.findComponentsOfType(step.getComponent(), JRadioButton.class).stream()
+      .filter(r -> r.getText().isEmpty() && !r.isSelected()).findFirst().orElseThrow().setSelected(true);
+
+    assertThat(sqcDescription.isEnabled()).isFalse();
+    assertThat(sqsDescription.isEnabled()).isTrue();
+  }
+
+  private static JEditorPane description(ServerStep step, String content) {
+    return UIUtil.findComponentsOfType(step.getComponent(), JEditorPane.class).stream()
+      .filter(p -> p.getText().contains(content)).findFirst().orElseThrow();
   }
 
   private static ConnectionWizardModel newModel() {
