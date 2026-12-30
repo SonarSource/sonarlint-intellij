@@ -9,7 +9,7 @@ The module uses Gradle's `java-test-fixtures` plugin to provide shared test comp
 ## Available Test Base Classes
 
 ### AbstractHeavyTests
-Base class for heavy integration tests that require a full IntelliJ project setup.
+Base class for heavy tests that require a full IntelliJ project setup.
 - Extends `HeavyPlatformTestCase`
 - Uses `RunInEdtInterceptor` for proper EDT handling
 - Provides `@BeforeEach` and `@AfterEach` setup

@@ -8,7 +8,7 @@ UI behavior should be exercised through the same **extension points**, **platfor
 | --- | --- |
 | **Unit** | Pure logic, models, renderers with mocks |
 | **Light** (`AbstractSonarLintLightTests`) | Real SLOOP analysis, settings persistence, Swing trees, actions, notifications—headless IDE sandbox |
-| **UI IT** (Remote Robot) | Thin smoke: real IDE frame, tool window stripe, settings navigation, flows that need a display |
+| **E2E** (Remote Robot) | Thin smoke: real IDE frame, tool window stripe, settings navigation, flows that need a display |
 
 Light tests are **not parallel-safe within one JVM** (shared application, SLOOP, storage).
 
