@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.whenever
 import org.sonarlint.intellij.AbstractSonarLintUILightTests
+import org.sonarlint.intellij.actions.SonarLintToolWindow
 import org.sonarlint.intellij.analysis.AnalysisResult
 import org.sonarlint.intellij.common.util.SonarLintUtils.getService
 import org.sonarlint.intellij.finding.LiveFindings
@@ -92,15 +93,37 @@ class ReportTabManagerLightTests : AbstractSonarLintUILightTests() {
     }
 
     @Test
-    fun `refresh visits every report with a duplicate title`() {
-        val refreshCounts = readOnEdt {
+    fun `refresh visits every report with a duplicate title once on the EDT`() {
+        val refreshThreads = readOnEdt {
             manager.createReportTab(result("first"))
             manager.createReportTab(result("second"))
-            mainToolWindow.reports.map { it.recordRefreshes() }
+            mainToolWindow.reports.map { it.recordRefreshThreads() }
         }
-        getService(project, org.sonarlint.intellij.actions.SonarLintToolWindow::class.java).refreshViews()
+        getService(project, SonarLintToolWindow::class.java).refreshViews()
         awaitUntilAsserted {
-            assertThat(refreshCounts.map { it() }).containsExactly(1, 1)
+            assertThat(refreshThreads.map { it.size }).containsExactly(1, 1)
+        }
+        readOnEdt {
+            refreshThreads.forEach { assertThat(it).containsExactly(Thread.currentThread()) }
+        }
+    }
+
+    @Test
+    fun `refresh keeps the remaining file collapsed when another issue is resolved`(): Unit = readOnEdt {
+        val remaining = issue("remaining")
+        val resolved = issue("resolved")
+        manager.createReportTab(result(remaining, resolved))
+        val report = mainToolWindow.reports.single()
+        assertThat(report.messages).containsExactlyInAnyOrder("remaining", "resolved")
+        assertThat(report.isIssueFileExpanded(remaining.file())).isTrue()
+        report.collapseIssueFile(remaining.file())
+
+        resolved.resolve()
+        getService(project, SonarLintToolWindow::class.java).refreshViews()
+
+        awaitUntilAsserted {
+            assertThat(report.messages).containsExactly("remaining")
+            assertThat(report.isIssueFileExpanded(remaining.file())).isFalse()
         }
     }
 
@@ -127,14 +150,20 @@ class ReportTabManagerLightTests : AbstractSonarLintUILightTests() {
         }
     }
 
-    private fun result(message: String): AnalysisResult {
+    private fun result(message: String) = result(issue(message))
+
+    private fun result(vararg issues: LiveIssue): AnalysisResult {
+        val issuesPerFile = issues.groupBy { it.file() }
+        return AnalysisResult(UUID.randomUUID(), LiveFindings(issuesPerFile, emptyMap()), issuesPerFile.keys, instant)
+    }
+
+    private fun issue(message: String): LiveIssue {
         val file = myFixture.addFileToProject("${UUID.randomUUID()}.txt", "text").virtualFile
         val dto = mock(RaisedIssueDto::class.java)
         whenever(dto.id).thenReturn(UUID.randomUUID())
         whenever(dto.primaryMessage).thenReturn(message)
         whenever(dto.ruleKey).thenReturn("test:rule")
         whenever(dto.severityMode).thenReturn(Either.forLeft(StandardModeDetails(IssueSeverity.MAJOR, RuleType.BUG)))
-        val issue = LiveIssue(module, dto, file, emptyList())
-        return AnalysisResult(UUID.randomUUID(), LiveFindings(mapOf(file to listOf(issue)), emptyMap()), listOf(file), instant)
+        return LiveIssue(module, dto, file, emptyList())
     }
 }

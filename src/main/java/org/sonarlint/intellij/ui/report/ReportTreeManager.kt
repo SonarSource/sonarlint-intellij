@@ -184,27 +184,20 @@ class ReportTreeManager(
      * Expands everything by default, then collapses file nodes that were previously collapsed.
      */
     fun restoreTreeState(snapshot: Map<Tree, Set<String>>) {
-        runOnUiThread(project) {
-            // Expand everything by default
-            allTrees.forEach { tree ->
-                if (tree.isVisible && tree.model.root != null) {
-                    TreeUtil.expandAll(tree)
-                }
-            }
-            
-            // Then collapse file nodes that were previously collapsed
-            snapshot.forEach { (tree, collapsedPaths) ->
-                TreeExpansionStateManager.restoreFileNodeExpansionState(tree, collapsedPaths)
-            }
+        expandVisibleTrees()
+        snapshot.forEach { (tree, collapsedPaths) ->
+            TreeExpansionStateManager.restoreFileNodeExpansionState(tree, collapsedPaths)
         }
     }
     
     fun expandAllTrees() {
-        runOnUiThread(project) {
-            allTrees.forEach { tree ->
-                if (tree.isVisible && tree.model.root != null) {
-                    TreeUtil.expandAll(tree)
-                }
+        runOnUiThread(project, ::expandVisibleTrees)
+    }
+
+    private fun expandVisibleTrees() {
+        allTrees.forEach { tree ->
+            if (tree.isVisible && tree.model.root != null) {
+                TreeUtil.expandAll(tree)
             }
         }
     }
@@ -220,27 +213,23 @@ class ReportTreeManager(
     }
     
     fun configureTreeVisibility(isFocusOnNewCode: Boolean) {
-        runOnUiThread(project) {
-            allTrees.forEach { it.showsRootHandles = true }
+        allTrees.forEach { it.showsRootHandles = true }
 
-            issuesTree.isVisible = true
-            taintsTree.isVisible = true
-            oldIssuesTree.isVisible = isFocusOnNewCode
-            oldTaintsTree.isVisible = isFocusOnNewCode
-            updateHotspotsVisibility(isFocusOnNewCode)
-        }
+        issuesTree.isVisible = true
+        taintsTree.isVisible = true
+        oldIssuesTree.isVisible = isFocusOnNewCode
+        oldTaintsTree.isVisible = isFocusOnNewCode
+        updateHotspotsVisibility(isFocusOnNewCode)
     }
 
     fun updateHotspotsVisibility(isFocusOnNewCode: Boolean) {
-        runOnUiThread(project) {
-            val areHotspotsAvailable = getService(project, HotspotsAvailability::class.java).isAvailable()
-            securityHotspotsTree.isVisible = areHotspotsAvailable
-            oldSecurityHotspotsTree.isVisible = isFocusOnNewCode && areHotspotsAvailable
-            if (!areHotspotsAvailable) {
-                // A hidden tree must not keep showing the details of its selection
-                securityHotspotsTree.clearSelection()
-                oldSecurityHotspotsTree.clearSelection()
-            }
+        val areHotspotsAvailable = getService(project, HotspotsAvailability::class.java).isAvailable()
+        securityHotspotsTree.isVisible = areHotspotsAvailable
+        oldSecurityHotspotsTree.isVisible = isFocusOnNewCode && areHotspotsAvailable
+        if (!areHotspotsAvailable) {
+            // A hidden tree must not keep showing the details of its selection
+            securityHotspotsTree.clearSelection()
+            oldSecurityHotspotsTree.clearSelection()
         }
     }
     

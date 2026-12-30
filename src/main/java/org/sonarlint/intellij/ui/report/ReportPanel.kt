@@ -22,6 +22,7 @@ package org.sonarlint.intellij.ui.report
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ex.ActionUtil
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.SimpleToolWindowPanel
 import com.intellij.openapi.ui.VerticalFlowLayout
@@ -122,6 +123,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     }
 
     fun updateFindings(analysisResult: AnalysisResult) {
+        ApplicationManager.getApplication().assertIsDispatchThread()
         if (project.isDisposed) return
 
         // Update progress if in loading state
@@ -135,13 +137,10 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
         applyFiltering()
         val findings = ReportFilteringUtils.convertFilteredFindingsToMap(filteredFindingsCache)
 
-        // Take snapshot of expansion state before updating tree models (which will reset expansion state)
+        // Keep the snapshot, rebuild and restoration in the same EDT event.
         val treeStateSnapshot = treeManager.takeTreeStateSnapshot()
-        
         updateTreeModels(findings, isFocusOnNewCode)
         treeManager.configureTreeVisibility(isFocusOnNewCode)
-        
-        // Restore expansion state from snapshot
         treeManager.restoreTreeState(treeStateSnapshot)
 
         // Transition from loading to results
@@ -168,6 +167,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     fun isFiltersPanelVisible(): Boolean = filtersPanel.isVisible
 
     fun refreshView() {
+        ApplicationManager.getApplication().assertIsDispatchThread()
         lastAnalysisResult?.let(::updateFindings) ?: showEmptyState()
     }
     
@@ -357,15 +357,13 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
             ReportFilteringUtils.createNoFocusSplit(findings, taints)
         }
         
-        runOnUiThread(project) {
-            with(treeManager) {
-                issuesTreeBuilder.updateModel(split.newIssues)
-                oldIssuesTreeBuilder.updateModel(split.oldIssues)
-                securityHotspotsTreeBuilder.updateModel(split.newHotspots)
-                oldSecurityHotspotsTreeBuilder.updateModel(split.oldHotspots)
-                taintsTreeBuilder.updateModel(split.newTaints)
-                oldTaintsTreeBuilder.updateModel(split.oldTaints)
-            }
+        with(treeManager) {
+            issuesTreeBuilder.updateModel(split.newIssues)
+            oldIssuesTreeBuilder.updateModel(split.oldIssues)
+            securityHotspotsTreeBuilder.updateModel(split.newHotspots)
+            oldSecurityHotspotsTreeBuilder.updateModel(split.oldHotspots)
+            taintsTreeBuilder.updateModel(split.newTaints)
+            oldTaintsTreeBuilder.updateModel(split.oldTaints)
         }
     }
     
@@ -399,7 +397,7 @@ class ReportPanel(private val project: Project) : SimpleToolWindowPanel(false, f
     }
     
     private fun showEmptyState() {
-        runOnPooledThread(project, ::configureEmptyView)
+        configureEmptyView()
         findingsTreePane.isVisible = false
         whatsNewPanel.isVisible = false
     }

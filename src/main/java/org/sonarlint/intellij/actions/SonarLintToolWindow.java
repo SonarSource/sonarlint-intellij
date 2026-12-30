@@ -47,7 +47,6 @@ import static org.sonarlint.intellij.ui.ToolWindowConstants.FINDINGS_TAB_TITLE;
 import static org.sonarlint.intellij.ui.ToolWindowConstants.LOG_TAB_TITLE;
 import static org.sonarlint.intellij.ui.ToolWindowConstants.TOOL_WINDOW_ID;
 import static org.sonarlint.intellij.ui.UiUtils.runOnUiThread;
-import static org.sonarlint.intellij.util.ThreadUtilsKt.runOnPooledThread;
 
 @Service(Service.Level.PROJECT)
 public final class SonarLintToolWindow implements ProjectBindingListener {
@@ -128,7 +127,7 @@ public final class SonarLintToolWindow implements ProjectBindingListener {
         // Refresh all open report tabs
         for (var content : contentManager.getContents()) {
           if (content.getComponent() instanceof ReportPanel reportPanel) {
-            runOnPooledThread(project, reportPanel::refreshView);
+            reportPanel.refreshView();
           }
         }
       });

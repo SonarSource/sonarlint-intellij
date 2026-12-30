@@ -19,22 +19,51 @@
  */
 package org.sonarlint.intellij.ui.page
 
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.content.Content
+import java.util.concurrent.CopyOnWriteArrayList
+import javax.swing.tree.TreePath
+import org.mockito.Mockito.spy
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.whenever
 import org.sonarlint.intellij.fixtures.readOnEdt
 import org.sonarlint.intellij.fixtures.walkComponents
+import org.sonarlint.intellij.ui.nodes.FileNode
+import org.sonarlint.intellij.ui.report.ReportPanel
 import org.sonarlint.intellij.ui.tree.IssueTree
 import org.sonarlint.intellij.ui.tree.SecurityHotspotTree
-import org.sonarlint.intellij.ui.report.ReportPanel
-import org.mockito.Mockito.spy
-import org.mockito.Mockito.mockingDetails
 
 class ReportInstancePage internal constructor(private val content: Content) {
-    fun recordRefreshes(): () -> Int = readOnEdt {
+    fun recordRefreshThreads(): List<Thread> = readOnEdt {
+        val threads = CopyOnWriteArrayList<Thread>()
         val panel = spy(content.component as ReportPanel)
-        val count = { mockingDetails(panel).invocations.count { it.method.name == "refreshView" } }
+        doAnswer {
+            threads.add(Thread.currentThread())
+            it.callRealMethod()
+        }.whenever(panel).refreshView()
         content.component = panel
-        count
+        threads
+    }
+
+    fun collapseIssueFile(file: VirtualFile) = readOnEdt {
+        val (tree, path) = issueFilePath(file)
+        tree.collapsePath(path)
+    }
+
+    fun isIssueFileExpanded(file: VirtualFile): Boolean = readOnEdt {
+        val (tree, path) = issueFilePath(file)
+        tree.isExpanded(path)
+    }
+
+    private fun issueFilePath(file: VirtualFile): Pair<IssueTree, TreePath> {
+        for (tree in content.component.walkComponents().filterIsInstance<IssueTree>()) {
+            for (row in 0 until tree.rowCount) {
+                val path = tree.getPathForRow(row)
+                if ((path.lastPathComponent as? FileNode)?.file() == file) return tree to path
+            }
+        }
+        error("No issue file node for ${file.path}")
     }
 
     val title: String get() = readOnEdt { content.displayName }
