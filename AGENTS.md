@@ -56,8 +56,7 @@ Set up Java 21 and Artifactory access first: `docs/development.md`.
 
 ## Tests
 
-Default to integration tests: light tests that run the real SLOOP backend and fake only the outside world.
-Read `docs/testing.md` before writing or changing a test.
+Read `docs/testing.md` before writing or changing tests.
 
 ## Dependencies
 
