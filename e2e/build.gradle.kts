@@ -93,7 +93,6 @@ dependencies {
     testImplementation(libs.e2e.orchestrator) {
         exclude(group = "org.slf4j", module = "log4j-over-slf4j")
     }
-    testImplementation(libs.e2e.sonar.scala)
     testImplementation(libs.e2e.sonar.ws)
     testImplementation(libs.bundles.e2e.remote)
     // remote-robot → retrofit requests okhttp 3.14.x and sonar-ws 4.12.x; orchestrator brings okhttp-jvm 5.x.
