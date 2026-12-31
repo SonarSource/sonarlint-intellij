@@ -1,7 +1,12 @@
+---
+title: Building against EAP versions
+description: How to build, run and debug the plugin against an early access IDE.
+---
+
 # Building against EAP versions
 
 The default build uses IntelliJ IDEA Community 2024.2. Select EAP versions explicitly.
-Use Java 21 for Gradle, configure [Artifactory credentials](../AGENTS.md#artifactory-configuration),
+Use Java 21 for Gradle, configure [Artifactory credentials](development.md#artifactory-configuration),
 and ensure the `jetbrains-intellij-snapshots` mirror is available.
 
 ## Build

@@ -1,3 +1,8 @@
+---
+title: Investigating Marketplace UI freezes
+description: How to get a Marketplace freeze report and analyze it with the shared agent skill.
+---
+
 # Investigating Marketplace UI freezes
 
 Open the [Marketplace Freezes page](https://plugins.jetbrains.com/plugin/7973-sonarqube-for-ide/edit/freezes)

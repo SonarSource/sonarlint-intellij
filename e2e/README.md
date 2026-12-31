@@ -40,8 +40,6 @@ Flavor jobs set `TEST_SUITE` to the matching JUnit tag so they do not discover I
 
 QA jobs run `./gradlew :e2e:check` with `TEST_SUITE` as JUnit `includeTags`. Standalone and flavor classes must stay in `src/test` with those tags.
 
-**Merge order:** land this PR before any move of those classes to another source set (SLI-2914 / #1912). That follow-up must rebase onto this contract, keep the tags, and change `.github/actions/run-qa-e2e` to run the new Gradle task. Merging the two independently would make Standalone and flavor jobs select no tests.
-
 ### One-off runs against any IDE version
 
 Actions → E2E Tests Weekly → Run workflow, with an `ide_version` input, runs only that IDE instead of the weekly matrix. Use it to reproduce a user report on their exact version or to try a new EAP build. You can run it from any branch.
