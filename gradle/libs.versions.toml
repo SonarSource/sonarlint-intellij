@@ -33,7 +33,7 @@ awaitility = "4.4.1"
 e2e-remote = "0.11.23"
 plugin-verifier = "1.398"
 e2e-sonar-scala = "1.8.3.2219"
-e2e-sonar-ws = "8.5.1.38104"
+e2e-sonar-ws = "25.1.0.102122"
 e2e-okhttp = "5.5.1"
 
 [libraries]

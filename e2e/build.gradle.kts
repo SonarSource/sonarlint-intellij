@@ -96,7 +96,7 @@ dependencies {
     testImplementation(libs.e2e.sonar.scala)
     testImplementation(libs.e2e.sonar.ws)
     testImplementation(libs.bundles.e2e.remote)
-    // remote-robot → retrofit and sonar-ws still request okhttp 3.14.x; orchestrator brings okhttp-jvm 5.x.
+    // remote-robot → retrofit requests okhttp 3.14.x and sonar-ws 4.12.x; orchestrator brings okhttp-jvm 5.x.
     // Without this constraint both jars land on the ITS classpath with duplicate okhttp3 classes.
     constraints {
         testImplementation(libs.e2e.okhttp)
