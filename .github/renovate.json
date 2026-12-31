@@ -26,6 +26,13 @@
       "enabled": false
     },
     {
+      "description": "Stay on the client of the minimum supported SonarQube version (Server 2025.1, Community Build 25.1): raise it together with that minimum",
+      "matchPackageNames": [
+        "org.sonarsource.sonarqube:sonar-ws"
+      ],
+      "allowedVersions": "/^25\\.1\\./"
+    },
+    {
       "description": "Regenerate Gradle lockfiles after dependency updates",
       "matchManagers": [
         "gradle",

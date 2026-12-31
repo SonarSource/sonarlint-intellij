@@ -93,13 +93,14 @@ dependencies {
     testImplementation(libs.e2e.orchestrator) {
         exclude(group = "org.slf4j", module = "log4j-over-slf4j")
     }
-    testImplementation(libs.e2e.sonar.scala)
     testImplementation(libs.e2e.sonar.ws)
     testImplementation(libs.bundles.e2e.remote)
-    // remote-robot → retrofit and sonar-ws still request okhttp 3.14.x; orchestrator brings okhttp-jvm 5.x.
+    // remote-robot → retrofit requests okhttp 3.14.x and sonar-ws 4.12.x; orchestrator brings okhttp-jvm 5.x.
     // Without this constraint both jars land on the ITS classpath with duplicate okhttp3 classes.
     constraints {
         testImplementation(libs.e2e.okhttp)
+        // Brought by sonar-ws, must match the okhttp version
+        testImplementation(libs.e2e.okhttp.logging)
     }
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
