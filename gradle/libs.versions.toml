@@ -63,6 +63,7 @@ e2e-orchestrator = { module = "org.sonarsource.orchestrator:sonar-orchestrator-j
 e2e-sonar-scala = { module = "org.sonarsource.slang:sonar-scala-plugin", version.ref = "e2e-sonar-scala" }
 e2e-sonar-ws = { module = "org.sonarsource.sonarqube:sonar-ws", version.ref = "e2e-sonar-ws" }
 e2e-okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "e2e-okhttp" }
+e2e-okhttp-logging = { module = "com.squareup.okhttp3:logging-interceptor", version.ref = "e2e-okhttp" }
 e2e-remote-robot = { module = "com.intellij.remoterobot:remote-robot", version.ref = "e2e-remote" }
 e2e-remote-fixtures = { module = "com.intellij.remoterobot:remote-fixtures", version.ref = "e2e-remote" }
 
