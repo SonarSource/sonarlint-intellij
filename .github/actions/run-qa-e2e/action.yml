@@ -22,7 +22,7 @@ runs:
     - uses: step-security/mise-action@0b7e97d1c09b90582cd9b8298da4c13f6b273d5b # v5.3.0
       with:
         persist_github_token: true
-        version: 2025.9.12
+        version: 2026.12.20
 
     - name: Configure Gradle
       uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1

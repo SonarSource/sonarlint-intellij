@@ -115,7 +115,7 @@ jobs:
       - uses: step-security/mise-action@0b7e97d1c09b90582cd9b8298da4c13f6b273d5b # v5.3.0
         with:
           persist_github_token: true
-          version: 2025.9.12
+          version: 2026.12.20
 
       - name: Export embedded IDE paths from container
         run: |

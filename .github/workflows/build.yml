@@ -84,7 +84,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
         with:
-          version: 2025.9.12
+          version: 2026.12.20
 
       - name: Export embedded IDE paths from container
         run: |
@@ -133,7 +133,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
         with:
-          version: 2025.9.12
+          version: 2026.12.20
 
       - name: Configure Gradle
         uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
@@ -193,7 +193,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
         with:
-          version: 2025.9.12
+          version: 2026.12.20
 
       - name: Export embedded IDE paths from container
         run: |
@@ -267,7 +267,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
         with:
-          version: 2025.9.12
+          version: 2026.12.20
 
       - name: Export embedded IDE paths from container
         run: |
@@ -354,7 +354,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
         with:
-          version: 2025.9.12
+          version: 2026.12.20
 
       - name: Promote artifacts
         uses: SonarSource/ci-github-actions/promote@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
